@@ -116,7 +116,7 @@ function Page({ route }: { route: Route }) {
 export function App() {
   const t = useT();
   const route = useRoute();
-  const { ready, active, profiles, concerns, online, manifests } = useApp();
+  const { ready, active, profiles, concerns, online, noStorage, manifests } = useApp();
   const locale = useLocale();
   const setLocale = useSetLocale();
   const other = locale === "fr" ? "en" : "fr";
@@ -130,9 +130,14 @@ export function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:p-2">
+      {/* Not a link: the hash is the route, following "#main" would go to the home screen. */}
+      <button
+        type="button"
+        onClick={() => document.getElementById("main")?.focus()}
+        className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:bg-white focus:p-2 dark:focus:bg-stone-900"
+      >
         {t("common.skip")}
-      </a>
+      </button>
       <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-stone-200 bg-stone-50/90 px-4 py-3 backdrop-blur dark:border-stone-800 dark:bg-stone-950/90">
         <a href="#/" className="flex items-center gap-2 font-bold tracking-tight">
           <img src="./icon.svg" alt="" className="size-7" />
@@ -187,6 +192,14 @@ export function App() {
           {t("common.offline")}
         </div>
       ) : null}
+      {noStorage ? (
+        <div
+          role="status"
+          className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+        >
+          {t("common.noStorage")}
+        </div>
+      ) : null}
       <UpdateBanner />
       {old.length ? (
         <div
@@ -201,7 +214,7 @@ export function App() {
           </a>
         </div>
       ) : null}
-      <main id="main" className="flex-1 px-4 pt-5 pb-28">
+      <main id="main" tabIndex={-1} className="flex-1 px-4 pt-5 pb-28 outline-none">
         {ready ? (
           <Page route={route} />
         ) : (
