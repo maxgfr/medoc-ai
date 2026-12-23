@@ -31,6 +31,9 @@ export const fr = {
       "Informations issues de sources officielles, à titre indicatif. Elles ne remplacent pas l'avis de votre médecin ou de votre pharmacien.",
     error: "Une erreur est survenue.",
     notStored: "Non enregistré : le stockage de ce site dans votre navigateur est plein ou bloqué.",
+    storageUnread: "Le stockage de ce site dans votre navigateur est illisible.",
+    noStorage:
+      "Votre navigateur bloque le stockage de ce site : les notices se lisent, mais rien de ce que vous saisissez n'est gardé.",
     storedForPage:
       "Le stockage de ce site dans votre navigateur est plein ou bloqué : gardé pour cette page seulement, perdu au rechargement.",
     notFound: "Cette page n'existe pas.",
@@ -75,6 +78,9 @@ export const fr = {
     looking: "Recherche de {code}…",
     notMedicine: "Ce code n'est pas un code de médicament.",
     notFound: "Aucun médicament n'a ce code dans l'index {countries}.",
+    unreachable:
+      "L'index {countries} n'a pas pu être lu : ce code n'a pas été cherché partout. Vérifiez votre connexion et réessayez.",
+    readByAi: "Lu sur la photo par l'IA : à vérifier sur la boîte",
     pznNotFound:
       "Le PZN {pzn} n'est pas dans les données ouvertes allemandes, qui ne couvrent qu'une partie des médicaments (le registre complet du BfArM ne peut pas être redistribué).",
     photo: "Lire la boîte avec l'IA",
@@ -213,6 +219,8 @@ export const fr = {
     edit: "Traitement",
     doses: "Prises",
     addDose: "Ajouter une heure",
+    sameTime:
+      "Deux prises ont la même heure. Changez-en une, ou mettez les deux quantités dans une seule prise.",
     time: "Heure",
     amount: "Quantité",
     unit: "Unité",
@@ -236,6 +244,8 @@ export const fr = {
     exportIcs: "Ajouter les rappels à mon agenda",
     exportIcsHint:
       "Une app web ne peut pas sonner quand elle est fermée. Le fichier agenda ajoute à l'agenda du téléphone un événement répété avec alarme par prise : des rappels fiables.",
+    exportIcsAgain:
+      "L'agenda ne suit pas les changements : après avoir modifié, mis en pause ou supprimé un traitement, supprimez-y ses événements et ajoutez le fichier de nouveau.",
     icsName: "Medoc — {name}",
     icsSummary: "Prendre {amount} {unit} — {name}",
     remindersOn: "Rappels quand l'app est ouverte",
@@ -276,6 +286,8 @@ export const fr = {
     running: "Lecture de {count} documents…",
     needTwo: "Ajoutez d'abord au moins deux médicaments (armoire ou traitements) à ce profil.",
     none: "Les documents ne mentionnent aucune interaction entre ces médicaments.",
+    notChecked:
+      "Rien n'a été vérifié : moins de deux de ces médicaments ont dans l'app un document qui parle des interactions. Demandez à votre pharmacien.",
     contraindicated: "Contre-indiqué",
     avoid: "Déconseillé",
     caution: "Précaution d'emploi",
@@ -393,11 +405,17 @@ export const fr = {
       "Le zip dm+d de TRUD (et le zip GTIN). Rien n'est envoyé : tout est lu dans ce navigateur.",
     importing: "Construction de l'index sur cet appareil…",
     imported: "Index construit : {count} médicaments.",
+    importMissing: "Rien n'a été modifié : {file} manque, ou ne contient rien de lisible.",
     removeLocal: "Revenir à l'index publié",
     offline: "Rendre disponible hors ligne",
     offlineHint:
       "Télécharge les codes et l'index de recherche de ce pays, pour scanner sans réseau.",
     offlineDone: "Disponible hors ligne.",
+    offlineIncomplete: {
+      one: "{count} fichier n'a pas pu être téléchargé : le scan peut échouer hors ligne. Réessayez.",
+      other:
+        "{count} fichiers n'ont pas pu être téléchargés : le scan peut échouer hors ligne. Réessayez.",
+    },
     sources: "Sources",
     backupTitle: "Vos données",
     backupIntro:
@@ -406,6 +424,14 @@ export const fr = {
     importBackup: "Restaurer une sauvegarde",
     restored: "Sauvegarde restaurée.",
     restoreWarn: "La restauration remplace tout ce qui est sur cet appareil.",
+    contents: "{boxes} boîtes, {treats} traitements",
+    restoreAsk:
+      "La sauvegarde du {date} ({backup}) va remplacer ce qui est sur cet appareil ({here}). Vous pourrez annuler ensuite.",
+    restoreYes: "Remplacer",
+    restoreUndo: "Annuler la restauration : retrouver {contents}",
+    restoreUndone: "Restauration annulée. Ce que vous avez changé depuis est gardé.",
+    badBackup:
+      "Ce fichier n'est pas une sauvegarde de Medoc, ou il est abîmé. Rien n'a été modifié.",
     wipe: "Tout supprimer",
     wipeConfirm: "Oui, tout supprimer",
     wiped: "Tout a été supprimé.",

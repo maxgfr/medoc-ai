@@ -29,6 +29,9 @@ export const en = {
       "Information from official sources, for reference. It does not replace advice from your doctor or pharmacist.",
     error: "Something went wrong.",
     notStored: "Not saved: this site's storage in your browser is full or blocked.",
+    storageUnread: "This site's storage in your browser cannot be read.",
+    noStorage:
+      "Your browser blocks this site's storage: leaflets can be read, but nothing you enter is kept.",
     storedForPage:
       "This site's storage in your browser is full or blocked: kept for this page only, gone after a reload.",
     notFound: "This page does not exist.",
@@ -69,6 +72,9 @@ export const en = {
     looking: "Looking up {code}…",
     notMedicine: "This code is not a medicine code.",
     notFound: "No medicine has this code in the {countries} index.",
+    unreachable:
+      "The index of {countries} could not be read, so this code was not looked up everywhere. Check your connection and try again.",
+    readByAi: "Read on the photo by the AI: check it against the box",
     pznNotFound:
       "PZN {pzn} is not in the German open data, which covers only part of the medicines (BfArM's full register may not be redistributed).",
     photo: "Read the box with AI",
@@ -204,6 +210,7 @@ export const en = {
     edit: "Treatment",
     doses: "Doses",
     addDose: "Add a time",
+    sameTime: "Two doses have the same time. Change one, or put both amounts in one dose.",
     time: "Time",
     amount: "Amount",
     unit: "Unit",
@@ -227,6 +234,8 @@ export const en = {
     exportIcs: "Add reminders to my calendar",
     exportIcsHint:
       "A web app cannot ring when it is closed. The calendar file adds one repeating event with an alarm per dose to your phone's calendar: reliable reminders.",
+    exportIcsAgain:
+      "The calendar does not follow later changes: after changing, pausing or deleting a treatment, delete its events there and add the file again.",
     icsName: "Medoc — {name}",
     icsSummary: "Take {amount} {unit} — {name}",
     remindersOn: "Reminders while the app is open",
@@ -267,6 +276,8 @@ export const en = {
     running: "Reading {count} documents…",
     needTwo: "Add at least two medicines (cabinet or treatments) to this profile first.",
     none: "The documents mention no interaction between these medicines.",
+    notChecked:
+      "Nothing was checked: fewer than two of these medicines have a document in the app that covers interactions. Ask your pharmacist.",
     contraindicated: "Contra-indicated",
     avoid: "Not recommended",
     caution: "Precaution",
@@ -382,11 +393,16 @@ export const en = {
       "The dm+d zip from TRUD (and the GTIN zip). Nothing is uploaded: it is read in this browser.",
     importing: "Building the index on this device…",
     imported: "Index built: {count} medicines.",
+    importMissing: "Nothing was changed: {file} is missing, or holds nothing that could be read.",
     removeLocal: "Use the published index again",
     offline: "Make available offline",
     offlineHint:
       "Downloads the codes and search index of this country, so scanning works without a network.",
     offlineDone: "Available offline.",
+    offlineIncomplete: {
+      one: "{count} file could not be downloaded: scanning may fail offline. Try again.",
+      other: "{count} files could not be downloaded: scanning may fail offline. Try again.",
+    },
     sources: "Sources",
     backupTitle: "Your data",
     backupIntro:
@@ -395,6 +411,13 @@ export const en = {
     importBackup: "Restore a backup",
     restored: "Backup restored.",
     restoreWarn: "Restoring replaces everything on this device.",
+    contents: "{boxes} boxes, {treats} treatments",
+    restoreAsk:
+      "The backup of {date} ({backup}) will replace what is on this device ({here}). You can undo it afterwards.",
+    restoreYes: "Replace",
+    restoreUndo: "Undo the restore: bring back {contents}",
+    restoreUndone: "Restore undone. What you changed since is kept.",
+    badBackup: "This file is not a Medoc backup, or it is damaged. Nothing was changed.",
     wipe: "Delete everything",
     wipeConfirm: "Yes, delete everything",
     wiped: "Everything was deleted.",
