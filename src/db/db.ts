@@ -349,7 +349,8 @@ function equal(a: object, b: object): boolean {
 
 /**
  * Undoes the last restore, and only it: what it brought goes, what it replaced comes
- * back, and whatever was added, changed or deleted since stays as it is.
+ * back, and whatever was added, changed or deleted since stays as it is. A treatment it
+ * brought stays when a dose was recorded in it since: without it, the dose is on no page.
  */
 export async function undoRestore(): Promise<void> {
   const d = await db();
@@ -362,6 +363,15 @@ export async function undoRestore(): Promise<void> {
     const profilesNow = new Set(await tx.objectStore("profiles").getAllKeys());
     const gone = new Set(
       last.restored.profiles.map((p) => p.id).filter((id) => !profilesNow.has(id)),
+    );
+    const dosesBefore = new Map(last.restored.intakes.map((i) => [i.id, i]));
+    const recordedSince = new Set(
+      (await tx.objectStore("intakes").getAll())
+        .filter((i) => {
+          const was = dosesBefore.get(i.id);
+          return !was || !equal(i, was);
+        })
+        .map((i) => i.treatmentId),
     );
     for (const s of ["items", "treatments", "intakes", "profiles"] as const) {
       const store = tx.objectStore(s);
@@ -380,6 +390,7 @@ export async function undoRestore(): Promise<void> {
         const was = restored.get(id);
         // A profile someone still has boxes in is kept with them.
         if (before.has(id) || (s === "profiles" && used.has(id))) continue;
+        if (s === "treatments" && recordedSince.has(id)) continue;
         // The one the app made because the backup had none goes too.
         const made = s === "profiles" && !was && before.size > 0 && untouched(row as Profile);
         if (made || (was && equal(row, was))) await store.delete(id);

@@ -108,6 +108,27 @@ describe("restoring a backup", () => {
     expect(now.profiles.map((p) => p.id)).toEqual(["p"]);
   });
 
+  test("undoing it keeps the treatment a dose was recorded in since, and its person", async () => {
+    await putItem(item("mine"));
+    await importBackup({ ...backup([]), treatments: [treatment, { ...treatment, id: "unused" }] });
+    const intake = {
+      id: "t:2026-01-02:08:00",
+      treatmentId: "t",
+      profileId: "p",
+      date: "2026-01-02",
+      time: "08:00",
+      status: "taken",
+      at: "2026-01-02T08:01:00Z",
+    } as const;
+    await putIntake(intake);
+    await undoRestore();
+    const now = await exportBackup();
+    expect(now.intakes).toEqual([intake]);
+    expect(now.treatments.map((t) => t.id)).toEqual(["t"]);
+    expect(now.profiles.map((p) => p.id)).toEqual(["p"]);
+    expect(now.items.map((i) => i.id)).toEqual(["mine"]);
+  });
+
   test("a person deleted after the restore does not come back with its undoing", async () => {
     await putProfile(backup([]).profiles[0] as Profile);
     await putItem(item("mine"));
