@@ -1,9 +1,10 @@
 import { type FormEvent, useState } from "react";
 import { expiryState } from "../alerts/match";
+import { useToday } from "../app/clock";
 import { intakesOn } from "../db/db";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
-import { dosesOn, localDay } from "../reminders/schedule";
+import { dosesOn } from "../reminders/schedule";
 import { ConcernRow } from "./Alerts";
 import { useLoad } from "./hooks";
 import { Badge, Icon } from "./kit";
@@ -17,7 +18,7 @@ export function Home() {
   const { active, profiles } = useApp();
   const { items, treatments, concerns } = useMine();
   const [q, setQ] = useState("");
-  const today = localDay(new Date());
+  const today = useToday();
   const intakes = useLoad(() => intakesOn(today), [today, treatments]);
   const doses = intakes.status === "ready" ? dosesOn(treatments, intakes.value, today) : [];
   const soon = items
@@ -109,7 +110,7 @@ export function Home() {
                   className="flex items-center justify-between gap-3 py-2 text-sm"
                 >
                   <span className="num w-12 font-semibold">{d.time}</span>
-                  <span className="flex-1 truncate">{d.treatment.name}</span>
+                  <span className="min-w-0 flex-1 break-words">{d.treatment.name}</span>
                   {d.intake ? (
                     <Badge tone={d.intake.status === "taken" ? "ok" : "neutral"}>
                       {d.intake.status === "taken" ? t("today.taken") : t("today.skipped")}

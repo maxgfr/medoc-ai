@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNow } from "../app/clock";
 import { deleteIntake, intakesOn, kept, putIntake } from "../db/db";
+import type { Intake } from "../db/model";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
-import { addDays, type DueDose, dosesOn, intakeId, localDay } from "../reminders/schedule";
-import { useLoad } from "./hooks";
+import {
+  addDays,
+  type DueDose,
+  dosesOn,
+  intakeId,
+  localDay,
+  nextDose,
+} from "../reminders/schedule";
 import { Badge, Button, Empty, Icon, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href } from "./router";
 import { useApp, useMine } from "./state";
@@ -13,13 +21,23 @@ export function Today({ date }: { date?: string }) {
   const locale = useLocale();
   const { active } = useApp();
   const { treatments } = useMine();
-  const today = localDay(new Date());
+  // Every minute: a dose becomes late, and at midnight the page is the next day's.
+  const now = useNow();
+  const today = localDay(now);
   const day = date ?? today;
-  const [version, setVersion] = useState(0);
   const [unsaved, setUnsaved] = useState(false);
-  const intakes = useLoad(() => intakesOn(day), [day, version]);
-  const now = new Date();
+  const [loaded, setLoaded] = useState<{ day: string; intakes: Intake[] } | null>(null);
   const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  const read = (d: string) => intakesOn(d).catch((): Intake[] => []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each minute and on return to the page, as another tab may have recorded a dose.
+  useEffect(() => {
+    let live = true;
+    void read(day).then((intakes) => live && setLoaded({ day, intakes }));
+    return () => {
+      live = false;
+    };
+  }, [day, now]);
 
   async function record(d: DueDose, status: "taken" | "skipped" | null) {
     const id = intakeId(d.treatment.id, d.date, d.time);
@@ -37,10 +55,13 @@ export function Today({ date }: { date?: string }) {
           }),
     );
     setUnsaved(!ok);
-    setVersion((v) => v + 1);
+    // The list stays in place while it is read again: no spinner under the finger.
+    setLoaded({ day: d.date, intakes: await read(d.date) });
   }
 
-  const doses = intakes.status === "ready" ? dosesOn(treatments, intakes.value, day) : [];
+  const ready = loaded?.day === day;
+  const doses = ready ? dosesOn(treatments, loaded.intakes, day) : [];
+  const upcoming = ready && day === today ? nextDose(treatments, loaded.intakes, now) : null;
 
   return (
     <div className="grid gap-4">
@@ -72,7 +93,12 @@ export function Today({ date }: { date?: string }) {
           <Icon name="right" />
         </button>
       </div>
-      {intakes.status === "loading" ? (
+      {upcoming?.date === today ? (
+        <p className="text-sm text-stone-600 dark:text-stone-300">
+          {t("today.next", { name: upcoming.treatment.name, time: upcoming.time })}
+        </p>
+      ) : null}
+      {!ready ? (
         <Spinner />
       ) : doses.length ? (
         <ul className="grid gap-2">
@@ -84,10 +110,10 @@ export function Today({ date }: { date?: string }) {
                 className={`card flex flex-wrap items-center gap-3 py-3 ${d.intake?.status === "taken" ? "opacity-70" : ""}`}
               >
                 <span className="num w-14 text-lg font-bold">{d.time}</span>
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 grow basis-40">
                   <a
                     href={href({ name: "treatment", id: d.treatment.id })}
-                    className="block truncate font-medium hover:underline"
+                    className="block font-medium break-words hover:underline"
                   >
                     {d.treatment.name}
                   </a>
@@ -97,7 +123,7 @@ export function Today({ date }: { date?: string }) {
                   </span>
                 </span>
                 {d.intake ? (
-                  <span className="flex items-center gap-2">
+                  <span className="ml-auto flex items-center gap-2">
                     <Badge tone={d.intake.status === "taken" ? "ok" : "neutral"}>
                       {d.intake.status === "taken" ? t("today.taken") : t("today.skipped")}
                     </Badge>
@@ -106,7 +132,7 @@ export function Today({ date }: { date?: string }) {
                     </Button>
                   </span>
                 ) : (
-                  <span className="flex items-center gap-2">
+                  <span className="ml-auto flex items-center gap-2">
                     {late ? <Badge tone="warn">{t("today.late")}</Badge> : null}
                     <Button variant="ghost" onClick={() => void record(d, "skipped")}>
                       {t("today.skip")}

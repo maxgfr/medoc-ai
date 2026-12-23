@@ -3,11 +3,12 @@
  * (or recently in the background), and once for new alerts. Without a push
  * server nothing can ring while the app is closed; the calendar export does.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { everyMinute } from "../app/clock";
 import { getKv, intakesOn, setKv } from "../db/db";
 import { useT } from "../i18n/react";
 import { useApp } from "../ui/state";
-import { localDay, nextDose } from "./schedule";
+import { dosesBetween, localDay } from "./schedule";
 
 export const REMINDERS_KEY = "reminders";
 
@@ -26,36 +27,36 @@ export async function askPermission(): Promise<NotificationPermission> {
     : Notification.permission;
 }
 
-/** Schedules the next dose's notification while the page lives; also tells about new alerts once. */
+/** A dose whose time passed while the computer slept is still worth a reminder for this long. */
+const LATE_MS = 60 * 60_000;
+
+/** Reminds of each dose at its time while the page lives; also tells about new alerts once. */
 export function useInAppReminders(): void {
   const t = useT();
   const { treatments, profiles, concerns, ready } = useApp();
+  /** Doses up to this time were dealt with. */
+  const done = useRef(Date.now());
 
   useEffect(() => {
     if (!ready) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let cancelled = false;
-    void (async () => {
-      if (!(await getKv<boolean>(REMINDERS_KEY)) || cancelled) return;
+    const remind = async () => {
       const now = new Date();
-      const today = localDay(now);
-      const next = nextDose(treatments, await intakesOn(today), now);
-      if (!next || cancelled) return;
-      const delay = next.at.getTime() - now.getTime();
-      if (delay > 2 ** 31 - 1) return;
-      timer = setTimeout(() => {
-        const who = profiles.find((p) => p.id === next.treatment.profileId)?.name;
-        void notify(
-          t("treat.reminderTitle", { name: next.treatment.name }),
-          `${t("treat.reminderBody", { amount: next.amount, unit: next.unit, time: next.time })}${who && profiles.length > 1 ? ` · ${who}` : ""}`,
-          `dose-${next.treatment.id}-${next.date}-${next.time}`,
+      const from = new Date(Math.max(done.current, now.getTime() - LATE_MS));
+      done.current = now.getTime();
+      if (!dosesBetween(treatments, [], from, now).length) return;
+      if (!(await getKv<boolean>(REMINDERS_KEY))) return;
+      const days = [...new Set([localDay(from), localDay(now)])];
+      const intakes = (await Promise.all(days.map(intakesOn))).flat();
+      for (const dose of dosesBetween(treatments, intakes, from, now)) {
+        const who = profiles.find((p) => p.id === dose.treatment.profileId)?.name;
+        await notify(
+          t("treat.reminderTitle", { name: dose.treatment.name }),
+          `${t("treat.reminderBody", { amount: dose.amount, unit: dose.unit, time: dose.time })}${who && profiles.length > 1 ? ` · ${who}` : ""}`,
+          `dose-${dose.treatment.id}-${dose.date}-${dose.time}`,
         );
-      }, delay);
-    })();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
+      }
     };
+    return everyMinute(() => void remind().catch(() => {}));
   }, [ready, treatments, profiles, t]);
 
   useEffect(() => {

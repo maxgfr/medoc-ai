@@ -4,6 +4,7 @@
  * schedule notifications reliably; the phone's calendar can.
  */
 import type { Treatment } from "../db/model";
+import { activeOn, addDays } from "./schedule";
 
 const DAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
@@ -40,6 +41,19 @@ export interface IcsText {
   description?: (t: Treatment) => string;
 }
 
+/**
+ * The first day the treatment is taken. A calendar rings on DTSTART whatever
+ * the rule says: a weekly Monday dose that starts on a Thursday would ring that
+ * Thursday too.
+ */
+function firstDay(t: Treatment): string | null {
+  for (let i = 0; i < 7; i++) {
+    const day = addDays(t.start, i);
+    if (activeOn(t, day)) return day;
+  }
+  return null;
+}
+
 export function treatmentsToIcs(treatments: Treatment[], text: IcsText, now = new Date()): string {
   const lines = [
     "BEGIN:VCALENDAR",
@@ -49,8 +63,13 @@ export function treatmentsToIcs(treatments: Treatment[], text: IcsText, now = ne
     `X-WR-CALNAME:${esc(text.calendarName)}`,
   ];
   for (const t of treatments) {
-    if (t.paused) continue;
+    const first = firstDay(t);
+    if (!first) continue;
+    const seen = new Map<string, number>();
     for (const d of t.doses) {
+      // Two doses at the same time are two events: with one UID a calendar keeps only the last.
+      const n = seen.get(d.time) ?? 0;
+      seen.set(d.time, n + 1);
       const [hh, mm] = d.time.split(":");
       const rule = ["FREQ=DAILY"];
       if (t.days.length && t.days.length < 7) {
@@ -65,9 +84,9 @@ export function treatmentsToIcs(treatments: Treatment[], text: IcsText, now = ne
       if (t.end) rule.push(`UNTIL=${compactDay(t.end)}T235959`);
       lines.push(
         "BEGIN:VEVENT",
-        `UID:${t.id}-${d.time.replace(":", "")}@medoc-ai`,
+        `UID:${t.id}-${d.time.replace(":", "")}${n ? `-${n + 1}` : ""}@medoc-ai`,
         `DTSTAMP:${stamp(now)}`,
-        `DTSTART:${compactDay(t.start)}T${hh}${mm}00`,
+        `DTSTART:${compactDay(first)}T${hh}${mm}00`,
         "DURATION:PT15M",
         `RRULE:${rule.join(";")}`,
         `SUMMARY:${esc(text.summary(t, d.amount, d.unit))}`,

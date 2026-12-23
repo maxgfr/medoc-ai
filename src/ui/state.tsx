@@ -14,6 +14,7 @@ import {
 } from "react";
 import type { Alert, CountryId, Manifest } from "../../shared/schema";
 import { type Concern, concerns } from "../alerts/match";
+import { useToday } from "../app/clock";
 import type { Scope } from "../countries/registry";
 import { forget, alerts as loadAlerts, manifest, publishedCountries } from "../data/repo";
 import {
@@ -27,7 +28,6 @@ import {
 } from "../db/db";
 import { type Item, PROFILE_COLORS, type Profile, type Treatment, uid } from "../db/model";
 import { useT } from "../i18n/react";
-import { localDay } from "../reminders/schedule";
 
 interface AppState {
   ready: boolean;
@@ -49,6 +49,8 @@ interface AppState {
   /** Everything that needs attention, all profiles. */
   concerns: Concern[];
   online: boolean;
+  /** The browser gives this site no storage at all: nothing can be kept. */
+  noStorage: boolean;
   reload: () => Promise<void>;
 }
 
@@ -73,6 +75,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [alertsBy, setAlertsBy] = useState<Partial<Record<CountryId, Alert[]>>>({});
   const [online, setOnline] = useState(() => navigator.onLine);
+  const [noStorage, setNoStorage] = useState(false);
+  // An app left open all night must not show yesterday's doses as today's.
+  const today = useToday();
 
   const reload = useCallback(async () => {
     let ps = await allProfiles();
@@ -101,7 +106,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadIndexes = useCallback(async (fresh: boolean) => {
     if (fresh) forget();
     const published = await publishedCountries();
-    const local = (await allLocalDatasets()).map((d) => d.country);
+    const local = (await allLocalDatasets().catch(() => [])).map((d) => d.country);
     const avail = [...new Set([...published, ...local])];
     const ms = await Promise.all(avail.map(async (c) => [c, await manifest(c)] as const));
     setAvailable(avail);
@@ -115,13 +120,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void (async () => {
-      await reload();
+      await reload().catch(() => {
+        // No database (blocked site data, a private window): leaflets can still be read.
+        setProfiles([{ ...PLACEHOLDER, id: "memory", name: t("profile.me") }]);
+        setNoStorage(true);
+      });
       const avail = await loadIndexes(false);
-      const stored = await getKv<Scope>("scope");
+      const stored = await getKv<Scope>("scope").catch(() => undefined);
       setScopeState(stored && (stored === "all" || avail.includes(stored)) ? stored : "all");
       setReady(true);
     })();
-  }, [reload, loadIndexes]);
+  }, [reload, loadIndexes, t]);
+
+  // What another tab recorded meanwhile is read again when this one is shown: a dose taken there
+  // must not look due here.
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === "visible") void reload().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [reload]);
 
   // An installed app can stay open for days: check for a newer index when it comes back to the front,
   // at most every 30 minutes, and every 6 hours while it stays open.
@@ -137,16 +156,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       last = Date.now();
       void loadIndexes(true);
     };
-    const timer = setInterval(() => {
+    const now = () => {
       last = 0;
       check();
-    }, 6 * 3600_000);
+    };
+    const timer = setInterval(now, 6 * 3600_000);
     document.addEventListener("visibilitychange", check);
-    window.addEventListener("online", check);
+    // Opened offline, the app may have no index at all: ask as soon as there is a network.
+    window.addEventListener("online", now);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("online", check);
+      window.removeEventListener("online", now);
     };
   }, [loadIndexes]);
 
@@ -183,8 +204,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshData: async () => {
         await loadIndexes(true);
       },
-      concerns: concerns(items, treatments, alertsBy, localDay(new Date())),
+      concerns: concerns(items, treatments, alertsBy, today),
       online,
+      noStorage,
       reload,
     };
   }, [
@@ -197,7 +219,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     items,
     treatments,
     alertsBy,
+    today,
     online,
+    noStorage,
     reload,
     loadIndexes,
   ]);

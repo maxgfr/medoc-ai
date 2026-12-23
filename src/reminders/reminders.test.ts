@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Intake, Treatment } from "../db/model";
 import { treatmentsToIcs } from "./ics";
-import { activeOn, adherence, dosesOn, intakeId, nextDose } from "./schedule";
+import { activeOn, adherence, dosesBetween, dosesOn, intakeId, isDay, nextDose } from "./schedule";
 
 const base: Treatment = {
   id: "t1",
@@ -50,7 +50,118 @@ describe("schedule", () => {
   });
 });
 
+const intake = (date: string, time: string, status: Intake["status"] = "taken"): Intake => ({
+  id: intakeId("t1", date, time),
+  treatmentId: "t1",
+  profileId: "p1",
+  date,
+  time,
+  status,
+  at: `${date}T${time}:00Z`,
+});
+
+describe("the doses to remind of", () => {
+  const at = (s: string) => new Date(s);
+  const times = (list: { treatment: Treatment; date: string; time: string }[]) =>
+    list.map((d) => `${d.treatment.id} ${d.date} ${d.time}`);
+
+  test("every treatment due at the same minute, and only what is not recorded", () => {
+    const other: Treatment = { ...base, id: "t2", name: "OTHER" };
+    const from = at("2026-10-15T07:59:00");
+    const to = at("2026-10-15T08:00:00");
+    expect(times(dosesBetween([base, other], [], from, to))).toEqual([
+      "t1 2026-10-15 08:00",
+      "t2 2026-10-15 08:00",
+    ]);
+    expect(times(dosesBetween([base, other], [intake("2026-10-15", "08:00")], from, to))).toEqual([
+      "t2 2026-10-15 08:00",
+    ]);
+    // Not twice: the next minute starts after it.
+    expect(dosesBetween([base], [], to, at("2026-10-15T08:01:00"))).toEqual([]);
+  });
+
+  test("over midnight, into the next day, and not after the last day", () => {
+    const night: Treatment = {
+      ...base,
+      doses: [
+        { time: "00:00", amount: "1", unit: "x" },
+        { time: "23:59", amount: "1", unit: "x" },
+      ],
+    };
+    const span = (day: string, next: string) =>
+      times(dosesBetween([night], [], at(`${day}T23:58:30`), at(`${next}T00:00:30`)));
+    expect(span("2026-10-15", "2026-10-16")).toEqual([
+      "t1 2026-10-15 23:59",
+      "t1 2026-10-16 00:00",
+    ]);
+    expect(span("2026-10-31", "2026-11-01")).toEqual(["t1 2026-10-31 23:59"]);
+  });
+
+  test("once a day through the change of hour, forwards and back", () => {
+    const t: Treatment = {
+      ...base,
+      start: "2026-01-01",
+      end: "2027-12-31",
+      doses: [{ time: "02:30", amount: "1", unit: "x" }],
+    };
+    for (const [day, next] of [
+      ["2026-10-25", "2026-10-26"],
+      ["2027-03-28", "2027-03-29"],
+      ["2026-11-01", "2026-11-02"],
+      ["2027-03-14", "2027-03-15"],
+    ] as const) {
+      const end = at(`${next}T00:00:00`).getTime();
+      let count = 0;
+      for (let ms = at(`${day}T00:00:00`).getTime(); ms < end; ms += 60_000)
+        count += dosesBetween([t], [], new Date(ms), new Date(ms + 60_000)).length;
+      expect([day, count]).toEqual([day, 1]);
+    }
+  });
+});
+
+describe("a treatment whose hour was changed", () => {
+  const moved: Treatment = { ...base, doses: [{ time: "09:00", amount: "1", unit: "comprimé" }] };
+
+  test("the dose already taken today stays in sight", () => {
+    const doses = dosesOn([moved], [intake("2026-10-15", "08:00")], "2026-10-15");
+    expect(doses.map((d) => [d.time, d.intake?.status])).toEqual([
+      ["08:00", "taken"],
+      ["09:00", undefined],
+    ]);
+  });
+
+  test("the days before keep their doses", () => {
+    const past = [intake("2026-10-14", "08:00"), intake("2026-10-13", "08:00", "skipped")];
+    expect(adherence([moved], past, "2026-10-15", 2)).toEqual({ taken: 1, due: 2 });
+  });
+});
+
+test("a day is a real one", () => {
+  expect(isDay("2028-02-29")).toBe(true);
+  for (const bad of ["2026-02-31", "2026-13-01", "2026-1-5", "", "2026-10-15T00:00"])
+    expect(isDay(bad)).toBe(false);
+});
+
 describe("calendar file", () => {
+  test("a weekly dose never rings on the start date when that is another day", () => {
+    // 1 October 2026 is a Thursday; the dose is on Mondays.
+    const text = { calendarName: "x", summary: () => "y" };
+    const weekly = { ...base, days: [1] };
+    expect(treatmentsToIcs([weekly], text)).toContain("DTSTART:20261005T080000");
+    expect(treatmentsToIcs([weekly], text)).not.toContain("DTSTART:20261001");
+    // Over before its first Monday: no event at all.
+    expect(treatmentsToIcs([{ ...weekly, end: "2026-10-03" }], text)).not.toContain("VEVENT");
+  });
+
+  test("two doses at the same time are two events", () => {
+    const d = { time: "08:00", amount: "1", unit: "x" };
+    const uids = treatmentsToIcs([{ ...base, doses: [d, d] }], {
+      calendarName: "x",
+      summary: () => "y",
+    }).match(/^UID:.*$/gm);
+    expect(new Set(uids).size).toBe(2);
+  });
+
   const ics = treatmentsToIcs(
     [
       base,

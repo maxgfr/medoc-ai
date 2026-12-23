@@ -31,7 +31,18 @@ export interface DueDose {
 export const intakeId = (treatmentId: string, date: string, time: string) =>
   `${treatmentId}:${date}:${time}`;
 
-/** Every dose of the day, by time, with what was recorded for it. */
+/** A real calendar day written YYYY-MM-DD ("2026-02-31" is not one). */
+export function isDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T12:00:00`);
+  return !Number.isNaN(d.getTime()) && localDay(d) === value;
+}
+
+/**
+ * Every dose of the day, by time, with what was recorded for it. A dose
+ * recorded at a time the treatment no longer has (it was changed since) stays
+ * listed: someone who took it at 08:00 must see it when the 09:00 one comes.
+ */
 export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string): DueDose[] {
   const recorded = new Map(intakes.map((i) => [i.id, i]));
   const out: DueDose[] = [];
@@ -47,6 +58,11 @@ export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string)
         unit: d.unit,
         ...(intake ? { intake } : {}),
       });
+    }
+    for (const intake of intakes) {
+      if (intake.treatmentId !== t.id || intake.date !== day) continue;
+      if (t.doses.some((d) => d.time === intake.time)) continue;
+      out.push({ treatment: t, date: day, time: intake.time, amount: "", unit: "", intake });
     }
   }
   return out.sort(
@@ -72,6 +88,25 @@ export function nextDose(
   return null;
 }
 
+/** The doses whose time came after `from` and up to `to`, not recorded: the ones to remind of now. */
+export function dosesBetween(
+  treatments: Treatment[],
+  intakes: Intake[],
+  from: Date,
+  to: Date,
+): DueDose[] {
+  const out: DueDose[] = [];
+  const last = localDay(to);
+  for (let day = localDay(from); day <= last; day = addDays(day, 1)) {
+    for (const d of dosesOn(treatments, intakes, day)) {
+      if (d.intake) continue;
+      const at = new Date(`${day}T${d.time}:00`).getTime();
+      if (at > from.getTime() && at <= to.getTime()) out.push(d);
+    }
+  }
+  return out;
+}
+
 /** Share of the doses of the past days that were taken, for adherence. */
 export function adherence(
   treatments: Treatment[],
@@ -82,9 +117,13 @@ export function adherence(
   let due = 0;
   let taken = 0;
   for (let i = 1; i <= days; i++) {
-    for (const d of dosesOn(treatments, intakes, addDays(today, -i))) {
-      due++;
-      if (d.intake?.status === "taken") taken++;
+    const day = addDays(today, -i);
+    for (const t of treatments) {
+      if (!activeOn(t, day)) continue;
+      due += t.doses.length;
+      // By day and not by time, so changing the hour of a dose keeps the days before it.
+      const done = dosesOn([t], intakes, day).filter((d) => d.intake?.status === "taken").length;
+      taken += Math.min(done, t.doses.length);
     }
   }
   return { taken, due };
