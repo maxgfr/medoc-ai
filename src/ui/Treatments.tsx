@@ -4,7 +4,7 @@ import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { treatmentsToIcs } from "../reminders/ics";
 import { askPermission, REMINDERS_KEY } from "../reminders/notify";
-import { adherence, localDay } from "../reminders/schedule";
+import { adherence, hasSameTime, localDay } from "../reminders/schedule";
 import { useLoad } from "./hooks";
 import { Badge, Button, downloadFile, Empty, LinkButton, Notice, PageTitle } from "./kit";
 import { href } from "./router";
@@ -110,6 +110,11 @@ export function Treatments() {
                             ? ` · ${t("treat.adherence", { taken: a.taken, due: a.due })}`
                             : ""}
                         </span>
+                        {hasSameTime(tr.doses) ? (
+                          <span className="text-xs text-amber-800 dark:text-amber-300">
+                            {t("treat.sameTime")}
+                          </span>
+                        ) : null}
                       </a>
                     </li>
                   );

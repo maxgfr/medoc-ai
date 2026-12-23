@@ -136,6 +136,28 @@ describe("a treatment whose hour was changed", () => {
   });
 });
 
+describe("two doses at one time, from an earlier version or a backup", () => {
+  const dose = (time: string, amount: string) => ({ time, amount, unit: "comprimé" });
+  const twice: Treatment = {
+    ...base,
+    doses: [dose("08:00", "1"), dose("08:00", "2"), dose("20:00", "1")],
+  };
+  const taken = [intake("2026-10-15", "08:00")];
+
+  test("are marked, as one record cannot tell them apart", () => {
+    const seen = dosesOn([twice], taken, "2026-10-15");
+    expect(seen.map((d) => [d.time, d.amount, d.sameTime])).toEqual([
+      ["08:00", "1", { n: 1, of: 2 }],
+      ["08:00", "2", { n: 2, of: 2 }],
+      ["20:00", "1", undefined],
+    ]);
+  });
+
+  test("one record is one dose taken, not two", () => {
+    expect(adherence([twice], taken, "2026-10-16", 1)).toEqual({ taken: 1, due: 3 });
+  });
+});
+
 describe("a treatment given to someone else", () => {
   const theirs: Treatment = { ...base, profileId: "p2" };
   const taken = [intake("2026-10-15", "08:00")];

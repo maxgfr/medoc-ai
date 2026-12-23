@@ -26,7 +26,17 @@ export interface DueDose {
   amount: string;
   unit: string;
   intake?: Intake;
+  /**
+   * Which one it is of the doses the treatment has at this time, when there are several (an
+   * earlier version allowed it): what is recorded cannot tell them apart, so the person has to
+   * change the plan.
+   */
+  sameTime?: { n: number; of: number };
 }
+
+/** Whether two doses of the treatment have the same time. */
+export const hasSameTime = (doses: Treatment["doses"]): boolean =>
+  new Set(doses.map((d) => d.time)).size < doses.length;
 
 export const intakeId = (treatmentId: string, date: string, time: string) =>
   `${treatmentId}:${date}:${time}`;
@@ -67,8 +77,10 @@ export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string)
       (i) => i.treatmentId === t.id && i.profileId === t.profileId && i.date === day,
     );
     const planned = activeOn(t, day) ? t.doses : [];
-    for (const d of planned) {
+    for (const [i, d] of planned.entries()) {
       const intake = recorded.find((i) => i.time === d.time);
+      const of = planned.filter((x) => x.time === d.time).length;
+      const n = planned.slice(0, i + 1).filter((x) => x.time === d.time).length;
       out.push({
         treatment: t,
         date: day,
@@ -76,6 +88,7 @@ export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string)
         amount: d.amount,
         unit: d.unit,
         ...(intake ? { intake } : {}),
+        ...(of > 1 ? { sameTime: { n, of } } : {}),
       });
     }
     for (const intake of recorded) {
@@ -140,7 +153,12 @@ export function adherence(
       if (!activeOn(t, day)) continue;
       due += t.doses.length;
       // By day and not by time, so changing the hour of a dose keeps the days before it.
-      const done = dosesOn([t], intakes, day).filter((d) => d.intake?.status === "taken").length;
+      // By record, too: one of them never counts for two doses.
+      const done = new Set(
+        dosesOn([t], intakes, day).flatMap((d) =>
+          d.intake?.status === "taken" ? d.intake.id : [],
+        ),
+      ).size;
       taken += Math.min(done, t.doses.length);
     }
   }

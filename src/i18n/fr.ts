@@ -270,6 +270,12 @@ export const fr = {
     prevDay: "Jour précédent",
     nextDay: "Jour suivant",
     late: "En retard",
+    toCheck: "À vérifier",
+    sameTime:
+      "{count} prises sont prévues à {time}, et en noter une les marquerait toutes : aucune ne peut être notée.",
+    sameTimeRecorded:
+      "{count} prises sont prévues à {time} et une seule a été notée : on ne sait pas lesquelles ont été prises.",
+    sameTimeFix: "Modifier le traitement",
   },
   profile: {
     title: "Profils",

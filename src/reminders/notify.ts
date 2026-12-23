@@ -60,7 +60,8 @@ export function useInAppReminders(): void {
         await notify(
           t("treat.reminderTitle", { name: dose.treatment.name }),
           `${t("treat.reminderBody", { amount: dose.amount, unit: dose.unit, time: dose.time })}${who && profiles.length > 1 ? ` · ${who}` : ""}`,
-          `dose-${dose.treatment.id}-${dose.date}-${dose.time}`,
+          // Two doses at one time are two notifications: with one tag, the second hides the first.
+          `dose-${dose.treatment.id}-${dose.date}-${dose.time}${dose.sameTime ? `-${dose.sameTime.n}` : ""}`,
         );
       }
     };

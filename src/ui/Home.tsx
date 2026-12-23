@@ -106,12 +106,16 @@ export function Home() {
             <ul className="divide-y divide-stone-100 dark:divide-stone-800">
               {doses.map((d) => (
                 <li
-                  key={`${d.treatment.id}-${d.time}`}
+                  key={`${d.treatment.id}-${d.time}-${d.sameTime?.n ?? 1}`}
                   className="flex items-center justify-between gap-3 py-2 text-sm"
                 >
                   <span className="num w-12 font-semibold">{d.time}</span>
                   <span className="min-w-0 flex-1 break-words">{d.treatment.name}</span>
-                  {d.intake ? (
+                  {d.sameTime ? (
+                    <a href={href({ name: "today" })}>
+                      <Badge tone="warn">{t("today.toCheck")}</Badge>
+                    </a>
+                  ) : d.intake ? (
                     <Badge tone={d.intake.status === "taken" ? "ok" : "neutral"}>
                       {d.intake.status === "taken" ? t("today.taken") : t("today.skipped")}
                     </Badge>

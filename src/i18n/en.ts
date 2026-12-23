@@ -260,6 +260,12 @@ export const en = {
     prevDay: "Previous day",
     nextDay: "Next day",
     late: "Late",
+    toCheck: "To check",
+    sameTime:
+      "{count} doses are planned at {time}, and recording one would mark them all: none can be recorded.",
+    sameTimeRecorded:
+      "{count} doses are planned at {time} and only one record was kept: it does not say which were taken.",
+    sameTimeFix: "Change the treatment",
   },
   profile: {
     title: "Profiles",

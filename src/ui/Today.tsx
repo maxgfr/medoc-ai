@@ -119,8 +119,8 @@ export function Today({ date }: { date?: string }) {
             const late = !d.intake && (day < today || (day === today && d.time < nowTime));
             return (
               <li
-                key={`${d.treatment.id}-${d.time}`}
-                className={`card flex flex-wrap items-center gap-3 py-3 ${d.intake?.status === "taken" ? "opacity-70" : ""}`}
+                key={`${d.treatment.id}-${d.time}-${d.sameTime?.n ?? 1}`}
+                className={`card flex flex-wrap items-center gap-3 py-3 ${d.intake?.status === "taken" && !d.sameTime ? "opacity-70" : ""}`}
               >
                 <span className="num w-14 text-lg font-bold">{d.time}</span>
                 <span className="min-w-0 grow basis-40">
@@ -135,7 +135,17 @@ export function Today({ date }: { date?: string }) {
                     {d.treatment.notes ? ` · ${d.treatment.notes}` : ""}
                   </span>
                 </span>
-                {d.intake ? (
+                {d.sameTime ? (
+                  <span className="basis-full text-sm text-amber-800 dark:text-amber-300">
+                    {t(d.intake ? "today.sameTimeRecorded" : "today.sameTime", {
+                      count: d.sameTime.of,
+                      time: d.time,
+                    })}{" "}
+                    <a href={href({ name: "treatment", id: d.treatment.id })} className="underline">
+                      {t("today.sameTimeFix")}
+                    </a>
+                  </span>
+                ) : d.intake ? (
                   <span className="ml-auto flex items-center gap-2">
                     <Badge tone={d.intake.status === "taken" ? "ok" : "neutral"}>
                       {d.intake.status === "taken" ? t("today.taken") : t("today.skipped")}

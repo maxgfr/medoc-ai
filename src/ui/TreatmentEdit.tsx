@@ -3,7 +3,7 @@ import type { CountryId } from "../../shared/schema";
 import { deleteTreatment, kept, saveTreatment } from "../db/db";
 import { type Dose, type Treatment, uid } from "../db/model";
 import { useT } from "../i18n/react";
-import { localDay } from "../reminders/schedule";
+import { hasSameTime, localDay } from "../reminders/schedule";
 import { useMedicine } from "./hooks";
 import { Button, Empty, Field, Icon, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href } from "./router";
@@ -84,7 +84,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
     });
 
   // A dose is recorded by its time: with twice the same one, taking one would tick both.
-  const sameTime = new Set(tr.doses.map((d) => d.time)).size < tr.doses.length;
+  const sameTime = hasSameTime(tr.doses);
 
   async function store(next: Treatment) {
     if (sameTime) return;

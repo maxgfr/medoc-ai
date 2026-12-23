@@ -129,6 +129,52 @@ test("a dose one person took does not count for the person the treatment is give
   await expect(page.getByRole("button", { name: "Annuler" })).toHaveCount(0);
 });
 
+test("two doses at one time, restored from an older backup, are settled before one is recorded", async ({
+  page,
+}) => {
+  const dose = (amount: string) => ({ time: "08:00", amount, unit: "comprimé" });
+  const backup = {
+    app: "medoc-ai",
+    version: 1,
+    exportedAt: "2026-01-01T00:00:00Z",
+    profiles: [{ id: "p", name: "Ana", color: "#0f766e", createdAt: "2026-01-01T00:00:00Z" }],
+    items: [],
+    treatments: [
+      {
+        id: "t",
+        profileId: "p",
+        country: "fr",
+        medId: "60234100",
+        name: "DOLIPRANE 1000 mg",
+        doses: [dose("1"), dose("2")],
+        days: [],
+        start: "2026-01-01",
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ],
+    intakes: [],
+  };
+  await page.goto("./#/settings");
+  await page.locator('input[type="file"][accept="application/json,.json"]').setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await expect(page.getByText("Sauvegarde restaurée.")).toBeVisible();
+  await page.goto("./#/today");
+  await expect(page.getByText(/^2 prises sont prévues à 08:00/)).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Pris" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Modifier le traitement" }).first().click();
+  await page.getByLabel("Heure").nth(1).fill("20:00");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+  await page.goto("./#/today");
+  await page.getByRole("button", { name: "Pris" }).first().click();
+  await expect(page.getByRole("button", { name: "Annuler" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Pris" })).toHaveCount(1);
+});
+
 test("a history that cannot be read is said, and no dose is shown as due", async ({ page }) => {
   await plan(page, "60234100", ["08:00"]);
   await page.goto("./#/today");
