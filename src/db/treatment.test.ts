@@ -1,8 +1,16 @@
 import "fake-indexeddb/auto";
 import { beforeEach, expect, test } from "bun:test";
 import { dosesOn, recordId } from "../reminders/schedule";
-import { allTreatments, intakesOn, putIntake, putTreatment, saveTreatment, wipeAll } from "./db";
-import type { Intake, Treatment } from "./model";
+import {
+  allTreatments,
+  intakesOn,
+  putIntake,
+  putItem,
+  putTreatment,
+  saveTreatment,
+  wipeAll,
+} from "./db";
+import type { Intake, Item, Treatment } from "./model";
 
 const treatment: Treatment = {
   id: "t",
@@ -52,6 +60,32 @@ test("a treatment nobody recorded anything of is only moved", async () => {
   await putTreatment(treatment);
   await saveTreatment({ ...treatment, profileId: "bob" }, today);
   expect(await allTreatments()).toEqual([{ ...treatment, profileId: "bob" }]);
+});
+
+test("a treatment given to someone else does not go on using the first person's box", async () => {
+  const box = (id: string, profileId: string) => putItem({ id, profileId } as Item);
+  await box("hers", "alice");
+  await box("his", "bob");
+  const boxOf = async () => (await allTreatments()).find((t) => t.profileId === "bob")?.itemId;
+  const given = { ...treatment, itemId: "hers", profileId: "bob" };
+
+  await putTreatment({ ...treatment, itemId: "hers" });
+  await saveTreatment(given, today);
+  expect(await boxOf()).toBeUndefined();
+
+  // The same when she had recorded a dose, and it becomes a new treatment.
+  await putTreatment({ ...treatment, itemId: "hers" });
+  await putIntake(taken);
+  await saveTreatment(given, today);
+  expect(await boxOf()).toBeUndefined();
+  expect((await allTreatments()).find((t) => t.profileId === "alice")?.itemId).toBe("hers");
+
+  // One of his own, chosen in the same form, stays.
+  await wipeAll();
+  await box("his", "bob");
+  await putTreatment({ ...treatment, itemId: "hers" });
+  await saveTreatment({ ...given, itemId: "his" }, today);
+  expect(await boxOf()).toBe("his");
 });
 
 test("a dose recorded in a treatment an earlier version moved does not write over the first person's", () => {

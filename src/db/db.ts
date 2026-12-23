@@ -150,12 +150,21 @@ export async function putTreatment(t: Treatment): Promise<void> {
 /**
  * Saves a treatment that was edited. Given to someone else, it becomes a new one, theirs
  * from today: what the first person recorded stays with them, under a treatment that is over.
+ * So does their box: the form offers each person their own only.
  */
-export async function saveTreatment(next: Treatment, today = localDay(new Date())): Promise<void> {
-  const tx = (await db()).transaction(["treatments", "intakes"], "readwrite");
+export async function saveTreatment(
+  edited: Treatment,
+  today = localDay(new Date()),
+): Promise<void> {
+  const tx = (await db()).transaction(["treatments", "intakes", "items"], "readwrite");
   await atomic(tx, async () => {
     const treatments = tx.objectStore("treatments");
-    const was = await treatments.get(next.id);
+    const was = await treatments.get(edited.id);
+    const next = { ...edited };
+    if (was && was.profileId !== next.profileId && next.itemId) {
+      const box = await tx.objectStore("items").get(next.itemId);
+      if (box?.profileId !== next.profileId) delete next.itemId;
+    }
     const recorded =
       was && was.profileId !== next.profileId
         ? await tx.objectStore("intakes").index("treatmentId").getAll(next.id)
