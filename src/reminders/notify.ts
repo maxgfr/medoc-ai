@@ -6,10 +6,11 @@
 import { useEffect, useRef } from "react";
 import { everyMinute } from "../app/clock";
 import { getKv, intakesOn, setKv } from "../db/db";
-import type { Intake } from "../db/model";
+import type { Intake, Profile } from "../db/model";
+import type { Translate } from "../i18n";
 import { useT } from "../i18n/react";
 import { useApp } from "../ui/state";
-import { dosesBetween, localDay } from "./schedule";
+import { type DueDose, dosesBetween, localDay } from "./schedule";
 
 export const REMINDERS_KEY = "reminders";
 
@@ -31,12 +32,45 @@ export async function askPermission(): Promise<NotificationPermission> {
 /** A dose whose time passed while the computer slept is still worth a reminder for this long. */
 const LATE_MS = 60 * 60_000;
 
+/**
+ * Reminds of these doses. One reminder the browser does not show (its worker is not ready yet)
+ * does not cost the others theirs. Resolves to whether all were shown; `told` keeps the ones
+ * that were, so that trying again does not remind of them twice.
+ */
+export async function remindOf(
+  doses: DueDose[],
+  profiles: Profile[],
+  t: Translate,
+  told: Set<string>,
+): Promise<boolean> {
+  let all = true;
+  for (const dose of doses) {
+    // Two doses at one time are two notifications: with one tag, the second hides the first.
+    const tag = `dose-${dose.treatment.id}-${dose.date}-${dose.time}${dose.sameTime ? `-${dose.sameTime.n}` : ""}`;
+    if (told.has(tag)) continue;
+    const who = profiles.find((p) => p.id === dose.treatment.profileId)?.name;
+    try {
+      await notify(
+        t("treat.reminderTitle", { name: dose.treatment.name }),
+        `${t("treat.reminderBody", { amount: dose.amount, unit: dose.unit, time: dose.time })}${who && profiles.length > 1 ? ` · ${who}` : ""}`,
+        tag,
+      );
+      told.add(tag);
+    } catch {
+      all = false;
+    }
+  }
+  return all;
+}
+
 /** Reminds of each dose at its time while the page lives; also tells about new alerts once. */
 export function useInAppReminders(): void {
   const t = useT();
   const { treatments, profiles, concerns, ready } = useApp();
   /** Doses up to this time were dealt with. */
   const done = useRef(Date.now());
+  /** Doses reminded of while another one of the same time still has to be. */
+  const told = useRef(new Set<string>());
 
   useEffect(() => {
     if (!ready) return;
@@ -55,15 +89,10 @@ export function useInAppReminders(): void {
         done.current = Math.min(done.current, from.getTime());
         throw err;
       }
-      for (const dose of dosesBetween(treatments, intakes, from, now)) {
-        const who = profiles.find((p) => p.id === dose.treatment.profileId)?.name;
-        await notify(
-          t("treat.reminderTitle", { name: dose.treatment.name }),
-          `${t("treat.reminderBody", { amount: dose.amount, unit: dose.unit, time: dose.time })}${who && profiles.length > 1 ? ` · ${who}` : ""}`,
-          // Two doses at one time are two notifications: with one tag, the second hides the first.
-          `dose-${dose.treatment.id}-${dose.date}-${dose.time}${dose.sameTime ? `-${dose.sameTime.n}` : ""}`,
-        );
-      }
+      const doses = dosesBetween(treatments, intakes, from, now);
+      if (await remindOf(doses, profiles, t, told.current)) told.current.clear();
+      // The ones that were not shown are tried again in a minute, too.
+      else done.current = Math.min(done.current, from.getTime());
     };
     return everyMinute(() => void remind().catch(() => {}));
   }, [ready, treatments, profiles, t]);

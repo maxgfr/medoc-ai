@@ -67,6 +67,43 @@ test("the app left open over midnight shows the new day, and reminds of every do
   await expect.poll(async () => (await shown()).some((s) => s.includes("23:57"))).toBe(true);
 });
 
+test("a reminder that cannot be shown comes a minute later, and the other doses have theirs", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const shown: string[] = [];
+    let refused = false;
+    const registration = {
+      showNotification: async (title: string) => {
+        if (!refused) {
+          refused = true;
+          throw new TypeError("No active registration available on the ServiceWorkerRegistration.");
+        }
+        shown.push(title);
+      },
+    };
+    Object.assign(window, { Notification: { permission: "granted" }, shown });
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: { getRegistration: async () => registration, register: async () => registration },
+    });
+  });
+  await page.clock.install({ time: new Date("2026-12-23T11:55:00+01:00") });
+  await plan(page, "60234100", ["12:00"]);
+  await plan(page, "63922956", ["12:00"]);
+  await page.getByLabel(/Rappels quand l'app est ouverte/).click();
+  await expect(page.getByLabel(/Rappels quand l'app est ouverte/)).toBeChecked();
+
+  const shown = () => page.evaluate(() => (window as unknown as { shown: string[] }).shown);
+  await page.clock.runFor(5.5 * 60_000);
+  await expect.poll(async () => (await shown()).length).toBe(1);
+  await page.clock.runFor(60_000);
+  await expect.poll(async () => (await shown()).length).toBe(2);
+  expect(new Set(await shown()).size).toBe(2);
+  // Each once, however long the page stays.
+  await page.clock.runFor(3 * 60_000);
+  expect(await shown()).toHaveLength(2);
+});
+
 test("a treatment planned in the evening starts with the next dose, and nothing is late", async ({
   page,
 }) => {
