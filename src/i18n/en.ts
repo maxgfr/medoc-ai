@@ -228,6 +228,8 @@ export const en = {
     pause: "Pause",
     resume: "Resume",
     ended: "Ended",
+    givenTo:
+      "What {from} already took stays in their own history. {to} starts from today, with nothing recorded.",
     active: "Ongoing",
     schedule: "{amount} {unit} at {time}",
     adherence: "Last 7 days: {taken} of {due} doses taken",

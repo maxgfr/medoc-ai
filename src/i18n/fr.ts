@@ -238,6 +238,8 @@ export const fr = {
     pause: "Mettre en pause",
     resume: "Reprendre",
     ended: "Terminé",
+    givenTo:
+      "Ce que {from} a déjà pris reste dans son propre historique. {to} commence aujourd'hui, sans rien d'enregistré.",
     active: "En cours",
     schedule: "{amount} {unit} à {time}",
     adherence: "7 derniers jours : {taken} prises sur {due}",

@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { CountryId } from "../../shared/schema";
-import { deleteTreatment, kept, putTreatment } from "../db/db";
+import { deleteTreatment, kept, saveTreatment } from "../db/db";
 import { type Dose, type Treatment, uid } from "../db/model";
 import { useT } from "../i18n/react";
 import { localDay } from "../reminders/schedule";
@@ -68,6 +68,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
   const boxes = items.filter(
     (i) => i.profileId === tr.profileId && i.medId === tr.medId && i.country === tr.country,
   );
+  const nameOf = (id: string) => profiles.find((p) => p.id === id)?.name ?? "";
   const weekdays = t("treat.weekdays").split(",");
   // Monday first in the picker.
   const order = [1, 2, 3, 4, 5, 6, 0];
@@ -88,7 +89,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
   async function store(next: Treatment) {
     if (sameTime) return;
     const doses = [...next.doses].sort((a, b) => a.time.localeCompare(b.time));
-    if (!(await kept(putTreatment({ ...next, doses })))) return setUnsaved(true);
+    if (!(await kept(saveTreatment({ ...next, doses })))) return setUnsaved(true);
     await reload();
     go({ name: "treatments" }, { replace: true });
   }
@@ -267,6 +268,11 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
               ))}
             </select>
           </Field>
+        ) : null}
+        {!isNew && tr.profileId !== initial.profileId ? (
+          <Notice>
+            {t("treat.givenTo", { from: nameOf(initial.profileId), to: nameOf(tr.profileId) })}
+          </Notice>
         ) : null}
       </section>
 

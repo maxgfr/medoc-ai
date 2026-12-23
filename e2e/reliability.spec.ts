@@ -97,6 +97,38 @@ test("two doses at the same time are refused; a dose whose hour changed keeps wh
   await expect(rows.first()).toContainText("Annuler");
 });
 
+test("a dose one person took does not count for the person the treatment is given to", async ({
+  page,
+}) => {
+  await plan(page, "60234100", ["08:00"]);
+  await page.goto("./#/today");
+  await page.getByRole("button", { name: "Pris" }).click();
+  await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible();
+  await page.goto("./#/profiles");
+  await page.getByPlaceholder("Prénom").fill("Léa");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  const person = page.getByRole("link", { name: "Changer de profil" });
+  await expect(person).toContainText("Léa");
+  await page.getByRole("button", { name: "Moi" }).click();
+  await expect(person).toContainText("Moi");
+
+  await page.goto("./#/treatments");
+  await page.getByRole("link", { name: /DOLIPRANE/ }).click();
+  await page.getByLabel("Appartient à").selectOption({ label: "Léa" });
+  await expect(page.getByText(/^Ce que Moi a déjà pris reste/)).toBeVisible();
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+
+  await page.goto("./#/today");
+  await expect(page.getByRole("button", { name: "Annuler" })).toHaveCount(1);
+  await page.goto("./#/profiles");
+  await page.getByRole("button", { name: "Léa" }).click();
+  await expect(person).toContainText("Léa");
+  await page.goto("./#/today");
+  await expect(page.getByRole("button", { name: "Pris" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Annuler" })).toHaveCount(0);
+});
+
 test("a slow answer to an earlier search does not replace the results on screen", async ({
   page,
 }) => {

@@ -136,6 +136,29 @@ describe("a treatment whose hour was changed", () => {
   });
 });
 
+describe("a treatment given to someone else", () => {
+  const theirs: Treatment = { ...base, profileId: "p2" };
+  const taken = [intake("2026-10-15", "08:00")];
+  const morning = [new Date("2026-10-15T07:59:00"), new Date("2026-10-15T08:00:00")] as const;
+
+  test("what the first person took is not taken by the second, who is still reminded", () => {
+    expect(dosesOn([theirs], taken, "2026-10-15").map((d) => [d.time, d.intake])).toEqual([
+      ["08:00", undefined],
+      ["20:00", undefined],
+    ]);
+    expect(nextDose([theirs], taken, morning[0])?.time).toBe("08:00");
+    expect(dosesBetween([theirs], taken, ...morning)).toHaveLength(1);
+    expect(adherence([theirs], taken, "2026-10-16", 1)).toEqual({ taken: 0, due: 2 });
+  });
+
+  test("a treatment that was stopped or paused still shows what was taken that day", () => {
+    for (const over of [{ end: "2026-10-14" }, { paused: true }])
+      expect(
+        dosesOn([{ ...base, ...over }], taken, "2026-10-15").map((d) => [d.time, d.intake?.status]),
+      ).toEqual([["08:00", "taken"]]);
+  });
+});
+
 test("a day is a real one", () => {
   expect(isDay("2028-02-29")).toBe(true);
   for (const bad of ["2026-02-31", "2026-13-01", "2026-1-5", "", "2026-10-15T00:00"])

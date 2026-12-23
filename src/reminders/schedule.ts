@@ -31,6 +31,22 @@ export interface DueDose {
 export const intakeId = (treatmentId: string, date: string, time: string) =>
   `${treatmentId}:${date}:${time}`;
 
+/**
+ * Where a dose is recorded. An earlier version could give a treatment to someone else with
+ * its history: what the first person took keeps its place, and is not written over.
+ */
+export function recordId(t: Treatment, date: string, time: string, intakes: Intake[]): string {
+  const id = intakeId(t.id, date, time);
+  const holder = intakes.find((i) => i.id === id);
+  return holder && holder.profileId !== t.profileId ? `${id}:${t.profileId}` : id;
+}
+
+/** The treatment kept for its history: nothing of it is due from that day on. */
+export function stopped(t: Treatment, today: string): Treatment {
+  if (t.end && t.end < today) return t;
+  return t.start < today ? { ...t, end: addDays(today, -1) } : { ...t, paused: true };
+}
+
 /** A real calendar day written YYYY-MM-DD ("2026-02-31" is not one). */
 export function isDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -40,16 +56,19 @@ export function isDay(value: string): boolean {
 
 /**
  * Every dose of the day, by time, with what was recorded for it. A dose
- * recorded at a time the treatment no longer has (it was changed since) stays
- * listed: someone who took it at 08:00 must see it when the 09:00 one comes.
+ * recorded at a time the treatment no longer has (it was changed, stopped or
+ * paused since) stays listed: someone who took it at 08:00 must see it when the
+ * 09:00 one comes. What another person recorded is never theirs.
  */
 export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string): DueDose[] {
-  const recorded = new Map(intakes.map((i) => [i.id, i]));
   const out: DueDose[] = [];
   for (const t of treatments) {
-    if (!activeOn(t, day)) continue;
-    for (const d of t.doses) {
-      const intake = recorded.get(intakeId(t.id, day, d.time));
+    const recorded = intakes.filter(
+      (i) => i.treatmentId === t.id && i.profileId === t.profileId && i.date === day,
+    );
+    const planned = activeOn(t, day) ? t.doses : [];
+    for (const d of planned) {
+      const intake = recorded.find((i) => i.time === d.time);
       out.push({
         treatment: t,
         date: day,
@@ -59,9 +78,8 @@ export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string)
         ...(intake ? { intake } : {}),
       });
     }
-    for (const intake of intakes) {
-      if (intake.treatmentId !== t.id || intake.date !== day) continue;
-      if (t.doses.some((d) => d.time === intake.time)) continue;
+    for (const intake of recorded) {
+      if (planned.some((d) => d.time === intake.time)) continue;
       out.push({ treatment: t, date: day, time: intake.time, amount: "", unit: "", intake });
     }
   }

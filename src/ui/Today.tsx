@@ -8,9 +8,9 @@ import {
   addDays,
   type DueDose,
   dosesOn,
-  intakeId,
   localDay,
   nextDose,
+  recordId,
 } from "../reminders/schedule";
 import { Badge, Button, Empty, Icon, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href } from "./router";
@@ -40,7 +40,7 @@ export function Today({ date }: { date?: string }) {
   }, [day, now]);
 
   async function record(d: DueDose, status: "taken" | "skipped" | null) {
-    const id = intakeId(d.treatment.id, d.date, d.time);
+    const id = d.intake?.id ?? recordId(d.treatment, d.date, d.time, loaded?.intakes ?? []);
     const ok = await kept(
       status === null
         ? deleteIntake(id)

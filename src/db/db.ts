@@ -1,7 +1,7 @@
 /** IndexedDB, through idb. Everything personal stays here, on the device. */
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { Alert, CountryId, Manifest, Medicine, SearchEntry } from "../../shared/schema";
-import { isDay } from "../reminders/schedule";
+import { isDay, localDay, stopped } from "../reminders/schedule";
 import {
   Backup,
   type Intake,
@@ -142,6 +142,34 @@ export async function allTreatments(): Promise<Treatment[]> {
 
 export async function putTreatment(t: Treatment): Promise<void> {
   await (await db()).put("treatments", t);
+}
+
+/**
+ * Saves a treatment that was edited. Given to someone else, it becomes a new one, theirs
+ * from today: what the first person recorded stays with them, under a treatment that is over.
+ */
+export async function saveTreatment(next: Treatment, today = localDay(new Date())): Promise<void> {
+  const tx = (await db()).transaction(["treatments", "intakes"], "readwrite");
+  await atomic(tx, async () => {
+    const treatments = tx.objectStore("treatments");
+    const was = await treatments.get(next.id);
+    const recorded =
+      was && was.profileId !== next.profileId
+        ? await tx.objectStore("intakes").index("treatmentId").getAll(next.id)
+        : [];
+    if (!was || !recorded.some((i) => i.profileId === was.profileId)) {
+      await treatments.put(next);
+      return;
+    }
+    const over = next.end !== undefined && next.end < today;
+    await treatments.put(stopped(was, today));
+    await treatments.put({
+      ...next,
+      id: uid(),
+      start: next.start < today && !over ? today : next.start,
+      createdAt: new Date().toISOString(),
+    });
+  });
 }
 
 export async function deleteTreatment(id: string): Promise<void> {
