@@ -74,6 +74,8 @@ export const en = {
     notFound: "No medicine has this code in the {countries} index.",
     unreachable:
       "The index of {countries} could not be read, so this code was not looked up everywhere. Check your connection and try again.",
+    partial:
+      "The index of {countries} could not be read, so another medicine may have this code. Check the name on the box, or try again with a connection.",
     readByAi: "Read on the photo by the AI: check it against the box",
     pznNotFound:
       "PZN {pzn} is not in the German open data, which covers only part of the medicines (BfArM's full register may not be redistributed).",

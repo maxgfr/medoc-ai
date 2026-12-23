@@ -125,6 +125,34 @@ describe("the medicines a code may be", () => {
     expect(await names(["1234567890", "3400935955838"])).toEqual(["fr A"]);
   });
 
+  test("a medicine found while another country could not be read is not the only one possible", async () => {
+    index = { fr: { "0240365": "A", "3400935955838": "A" }, de: { "00240365": "B" }, us: {} };
+    offline = ["de"];
+    const unread: CountryId[] = [];
+    const look = async (raw: string) => {
+      const found = await resolveCodes([code(raw)], "all", ["fr", "de", "us"], (c) =>
+        unread.push(...c),
+      );
+      return found.map((r) => r.med.name);
+    };
+    expect(await look("0240365")).toEqual(["fr A"]);
+    expect(unread).toEqual(["de"]);
+    // A code that names its country cannot be a medicine of the one that was not read.
+    unread.length = 0;
+    expect(await look("3400935955838")).toEqual(["fr A"]);
+    expect(unread).toEqual([]);
+  });
+
+  test("of two boxes, the one whose country could not be read is said", async () => {
+    index = { fr: { "3400935955838": "A" }, de: { "00240365": "B" }, us: {} };
+    offline = ["de"];
+    const unread: CountryId[] = [];
+    const boxes = ["3400935955838", "-00240365"].map(code);
+    const found = await resolveCodes(boxes, "all", ["fr", "de"], (c) => unread.push(...c));
+    expect(found.map((r) => r.med.name)).toEqual(["fr A"]);
+    expect(unread).toEqual(["de"]);
+  });
+
   test("an index that cannot be read is not a code that does not exist", async () => {
     index = { fr: {}, de: {}, us: {} };
     expect(await names(["3400935955838"])).toEqual([]);

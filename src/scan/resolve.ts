@@ -41,11 +41,18 @@ export function owners(code: ParsedCode): CountryId[] {
   return (Object.keys(REGISTRY) as CountryId[]).filter((c) => REGISTRY[c].owns(code));
 }
 
-/** Every medicine the code may be; one, for a code that names its country. */
+/** Told of the countries whose index could not be read when something was found without them. */
+export type OnUnread = (countries: CountryId[]) => void;
+
+/**
+ * Every medicine the code may be; one, for a code that names its country. When an index
+ * that could hold another one was not read, `onUnread` says which.
+ */
 export async function resolveCode(
   code: ParsedCode,
   scope: Scope,
   available: CountryId[],
+  onUnread: OnUnread = () => {},
 ): Promise<Resolved[]> {
   const order = countryOrder(code, scope, available);
   const found: Resolved[] = [];
@@ -64,7 +71,10 @@ export async function resolveCode(
     }
     if (m.owns(code) && found.length) return found;
   }
-  if (found.length) return found;
+  if (found.length) {
+    if (failed.length) onUnread(failed);
+    return found;
+  }
   // A pack newer than the published index: ask the live API of the country that owns the code.
   for (const country of order) {
     const m = REGISTRY[country];
@@ -98,19 +108,26 @@ export async function resolveCodes(
   codes: ParsedCode[],
   scope: Scope,
   available: CountryId[],
+  onUnread: OnUnread = () => {},
 ): Promise<Resolved[]> {
   const sure = codes.filter(named);
   const out: Resolved[] = [];
   let failure: unknown = null;
+  const unread = new Set<CountryId>();
+  const missed: OnUnread = (countries) => {
+    for (const c of countries) unread.add(c);
+  };
   for (const code of (sure.length ? sure : codes).toSorted((a, b) => details(b) - details(a))) {
     try {
-      for (const r of await resolveCode(code, scope, available))
+      for (const r of await resolveCode(code, scope, available, missed))
         if (!out.some((x) => x.country === r.country && x.med.id === r.med.id)) out.push(r);
     } catch (err) {
       failure = err;
+      if (err instanceof Unreachable) missed(err.countries);
     }
   }
   if (!out.length && failure) throw failure;
+  if (unread.size) onUnread([...unread]);
   return out;
 }
 

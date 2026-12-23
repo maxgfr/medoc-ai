@@ -80,6 +80,8 @@ export const fr = {
     notFound: "Aucun médicament n'a ce code dans l'index {countries}.",
     unreachable:
       "L'index {countries} n'a pas pu être lu : ce code n'a pas été cherché partout. Vérifiez votre connexion et réessayez.",
+    partial:
+      "L'index {countries} n'a pas pu être lu : un autre médicament peut avoir ce code. Vérifiez le nom sur la boîte, ou réessayez avec une connexion.",
     readByAi: "Lu sur la photo par l'IA : à vérifier sur la boîte",
     pznNotFound:
       "Le PZN {pzn} n'est pas dans les données ouvertes allemandes, qui ne couvrent qu'une partie des médicaments (le registre complet du BfArM ne peut pas être redistribué).",

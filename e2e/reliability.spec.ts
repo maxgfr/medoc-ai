@@ -227,6 +227,26 @@ test("alerts that could not be read are said, not taken for nothing to worry abo
   await expect(unread).toHaveCount(0);
 });
 
+test("a code found while another country could not be read is not opened on its own", async ({
+  page,
+}) => {
+  let broken = true;
+  await page.route(/\/data\/fr\/codes\//, (route) =>
+    broken ? route.fulfill({ status: 503, body: "" }) : route.fallback(),
+  );
+  await page.goto("./#/scan");
+  // Seven digits: a German PZN, and maybe a French CIP7.
+  await page.getByPlaceholder("3400935955838").fill("0240365");
+  await page.getByRole("button", { name: "Chercher" }).click();
+  await expect(page.getByText(/^L'index France n'a pas pu être lu/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ziagen/ })).toBeVisible();
+  await expect(page).toHaveURL(/#\/scan$/);
+
+  broken = false;
+  await page.getByRole("button", { name: "Chercher" }).click();
+  await expect(page.getByRole("heading", { name: /Ziagen/ })).toBeVisible();
+});
+
 test("a slow answer to an earlier search does not replace the results on screen", async ({
   page,
 }) => {

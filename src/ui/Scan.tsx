@@ -6,6 +6,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type ParsedCode, parseCode } from "../../shared/codes/gs1";
 import { gelbeListeUrl } from "../../shared/countries/de/parse";
+import type { CountryId } from "../../shared/schema";
 import { preparePhoto } from "../ai/image";
 import { type BoxReading, readBox } from "../ai/medical";
 import { loadLlmSettings, savedSettings } from "../ai/settings";
@@ -84,6 +85,18 @@ export function Scan() {
     stream.current = null;
   }, []);
 
+  /** A match while some indexes were not read may not be the only one: the person checks it. */
+  const warnUnread = useCallback(
+    (countries: CountryId[]) =>
+      setMessage({
+        tone: "warn",
+        text: t("scan.partial", {
+          countries: countries.map((c) => t(`country.${c}`)).join(", "),
+        }),
+      }),
+    [t],
+  );
+
   const lookup = useCallback(
     async (raws: string[]) => {
       const codes = raws.map((raw) => parseCode(raw)).filter(isMedicineCode);
@@ -102,10 +115,11 @@ export function Scan() {
       );
       setMessage(null);
       try {
-        const found = await resolveCodes(codes, scope, available);
+        const unread: CountryId[] = [];
+        const found = await resolveCodes(codes, scope, available, (c) => unread.push(...c));
         if (!here.current) return;
         const only = found[0];
-        if (only && found.length === 1) {
+        if (only && found.length === 1 && !unread.length) {
           stop();
           go({
             name: "med",
@@ -116,6 +130,7 @@ export function Scan() {
           return;
         }
         if (only) {
+          if (unread.length) warnUnread(unread);
           setCandidates(found.map((r) => candidateOf(r, infoOf(r.code, r.key))));
           return;
         }
@@ -146,7 +161,7 @@ export function Scan() {
         handled.current = false;
       }
     },
-    [scope, available, stop, t],
+    [scope, available, stop, t, warnUnread],
   );
 
   useEffect(() => {
