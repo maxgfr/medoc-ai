@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>About Medoc: scan a medicine and read its leaflet</title>
+<meta name="description" content="What Medoc does with a medicine box, which countries it covers, how reminders and the optional AI work, what leaves your device, and why it is no medical device.">
+<link rel="canonical" href="https://medoc-ai.maxgfr.fr/about/">
+<link rel="alternate" hreflang="en" href="https://medoc-ai.maxgfr.fr/about/">
+<link rel="alternate" hreflang="fr" href="https://medoc-ai.maxgfr.fr/about/fr/">
+<link rel="alternate" hreflang="x-default" href="https://medoc-ai.maxgfr.fr/about/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Medoc">
+<meta property="og:title" content="About Medoc: scan a medicine and read its leaflet">
+<meta property="og:description" content="What Medoc does with a medicine box, which countries it covers, how reminders and the optional AI work, what leaves your device, and why it is no medical device.">
+<meta property="og:url" content="https://medoc-ai.maxgfr.fr/about/">
+<meta property="og:image" content="https://medoc-ai.maxgfr.fr/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Medoc","url":"https://medoc-ai.maxgfr.fr/","description":"What Medoc does with a medicine box, which countries it covers, how reminders and the optional AI work, what leaves your device, and why it is no medical device.","image":"https://medoc-ai.maxgfr.fr/og.png","applicationCategory":"HealthApplication","operatingSystem":"Any","inLanguage":["en","fr"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"sameAs":"https://github.com/maxgfr/medoc-ai","author":{"@type":"Person","name":"Maxime Golfier","url":"https://maxgfr.fr/"}}</script>
+<link rel="icon" href="../icon.svg">
+<style>
+:root{color-scheme:light dark;--accent:#047857;--bg:#fff;--fg:#17181c;--soft:#5a5d66;--line:#e3e4e8}
+@media (prefers-color-scheme:dark){:root{--accent:color-mix(in oklab,#047857 45%,#fff);--bg:#121317;--fg:#eceded;--soft:#a5a8b1;--line:#2b2d34}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.6 system-ui,sans-serif}
+main,header,footer{max-width:42rem;margin:0 auto;padding:0 1.25rem}header{display:flex;align-items:center;gap:.75rem;padding-top:2rem}
+header img{width:2.5rem;height:2.5rem;border-radius:.5rem}header a.name{color:inherit;font-weight:600;text-decoration:none}header a.lang{margin-left:auto}
+h1{font-size:clamp(1.75rem,1.3rem + 2vw,2.5rem);line-height:1.15;letter-spacing:-.02em;margin:2.5rem 0 1rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:2.5rem 0 .5rem}h3{font-size:1.0625rem;margin:1.25rem 0 .25rem}p{margin:.5rem 0;text-wrap:pretty}ul{padding-left:1.25rem}li{margin:.25rem 0}
+a{color:var(--accent);text-underline-offset:.2em}a:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:.25rem}
+a.open{display:inline-block;margin:1.25rem 0;padding:.75rem 1.25rem;border-radius:.625rem;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none}
+footer{margin-top:3rem;padding-top:1.25rem;padding-bottom:3rem;border-top:1px solid var(--line);color:var(--soft)}
+</style>
+</head>
+<body>
+<header><img src="../icon.svg" alt="" width="40" height="40"><a class="name" href="../">Medoc</a><a class="lang" hreflang="fr" lang="fr" href="fr/">En français</a></header>
+<main>
+<h1>The leaflet of a medicine, from its box</h1>
+<p>Medoc reads the code printed on a medicine box and opens the official information about it: active substances, leaflet, prescription conditions, current shortages. It also keeps the list of the boxes you have at home and of the treatments you are following.</p>
+<p>It is not a medical device and gives no medical advice. The information comes from public databases, which can be incomplete or out of date. For any decision about a treatment, ask your doctor or your pharmacist. In an emergency, call the emergency services.</p>
+<p><a class="open" href="../">Open Medoc</a></p>
+<h2>Finding a medicine</h2>
+<p>Scan the square code or the barcode of the box, type the code, or search by name. When a code could match several medicines, you choose. The leaflet opens in the app, cut into sections, so that you can go straight to the side effects or to how to store it.</p>
+<h2>Your medicine cabinet</h2>
+<p>Each box is saved with its quantity, batch and expiry date, read from the code when it holds them. Filters show what has expired, what expires within 30 days and which boxes are concerned by a shortage or a safety notice. Each member of the family can have a separate cabinet on the same device.</p>
+<h2>Treatments and reminders</h2>
+<p>Enter the doses, the days and the dates. A daily screen lists what to take, and you tick it off. Notifications only arrive while the app is open: a web page cannot ring once closed. For a real alarm, export the treatment to the calendar of your phone.</p>
+<h2>Countries covered</h2>
+<ul>
+<li>France: the public medicines database, with prices, reimbursement and leaflet text</li>
+<li>United States: the products listed by the FDA, with their labels read live</li>
+<li>Germany: a part only, because the complete register cannot be republished</li>
+</ul>
+<h2>The optional AI</h2>
+<p>If you connect an AI model with your own key, it can sum up a leaflet, answer a question from it, or compare the documents of several medicines for interactions. Its answers cite the sections they rely on. They can still be wrong, and an interaction it does not mention may exist.</p>
+<h2>What leaves your device</h2>
+<p>Your cabinet, your treatments and the doses you record stay in your browser. A search that covers the United States is sent to openFDA. A question to the AI goes to the provider you chose, with the name of the medicine and its documents. Nothing is sent to the author, and there is no account.</p>
+<h2>Questions</h2>
+<h3>Can I rely on it to know whether two medicines go together?</h3>
+<p>No. Ask a pharmacist. The comparison made by the AI only reads the official documents it is given, and it can miss something.</p>
+<h3>Does it work offline?</h3>
+<p>The app, your cabinet and the medicines you opened before remain available. A medicine never opened needs a connection, unless you made the data of its country available offline.</p>
+<h3>How recent is the data?</h3>
+<p>The French, German and American lists are built again twice a day from the public sources. The app shows the date of each one.</p>
+<h3>What if I change phone?</h3>
+<p>Export a backup file in the settings and restore it on the new one. Without it, clearing the browser erases everything.</p>
+</main>
+<footer>
+<p><a href="https://github.com/maxgfr/medoc-ai">Source code on GitHub</a>. Made by <a href="https://maxgfr.fr/">Maxime Golfier</a>.</p>
+<p>Other apps: <a href="https://goodscan.maxgfr.fr/">goodscan</a>, <a href="https://calorie-ai-tracker.maxgfr.fr/">Calorie AI Tracker</a>, <a href="https://lastdone.maxgfr.fr/">lastdone</a>, <a href="https://cadence.maxgfr.fr/">Cadence</a>.</p>
+</footer>
+</body>
+</html>

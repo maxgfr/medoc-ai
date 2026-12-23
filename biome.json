@@ -14,6 +14,7 @@
       "!public/models.json",
       "!public/data",
       "!public/move.html",
+      "!public/about",
       "!.cache",
       "!shared/countries/fr/fixtures",
       "!shared/countries/us/fixtures/*.json"

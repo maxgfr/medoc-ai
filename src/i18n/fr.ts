@@ -3,6 +3,7 @@ import type { Catalog } from "./index";
 export const fr = {
   common: {
     appName: "Medoc",
+    pageTitle: "Medoc : notices de médicaments, armoire à pharmacie et rappels",
     tagline: "Scannez une boîte, lisez la notice, suivez vos médicaments.",
     save: "Enregistrer",
     cancel: "Annuler",
@@ -461,6 +462,7 @@ export const fr = {
     aboutTitle: "À propos",
     about:
       "Medoc est open source (MIT). Ce n'est pas un dispositif médical : les informations viennent de bases publiques et peuvent être incomplètes ou datées.",
+    aboutPage: "Ce que fait Medoc, et ses limites",
     code: "Code source",
   },
   status: {

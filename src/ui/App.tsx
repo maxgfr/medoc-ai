@@ -125,7 +125,7 @@ export function App() {
   useInAppReminders();
 
   useEffect(() => {
-    document.title = t("common.appName");
+    document.title = t("common.pageTitle");
   }, [t]);
 
   return (

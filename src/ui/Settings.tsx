@@ -65,6 +65,9 @@ export function Settings() {
       <section className="card grid gap-2">
         <h2 className="font-semibold">{t("settings.aboutTitle")}</h2>
         <p className="text-sm text-stone-600 dark:text-stone-300">{t("settings.about")}</p>
+        <ExternalLink href={locale === "fr" ? "./about/fr/" : "./about/"} className="w-fit text-sm">
+          {t("settings.aboutPage")}
+        </ExternalLink>
         <ExternalLink href="https://github.com/maxgfr/medoc-ai" className="w-fit text-sm">
           {t("settings.code")}
         </ExternalLink>

@@ -63,7 +63,7 @@ export const CSP = [
 const DESCRIPTION =
   "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. What you keep stays in your browser; what you ask the AI goes to the provider you choose.";
 
-/** The CSP and the page's meta tags, in the build only. */
+/** The CSP and the referrer policy, in the build only. What describes the page is in index.html. */
 function head(): Plugin {
   return {
     name: "head",
@@ -72,9 +72,6 @@ function head(): Plugin {
       const tags = [
         `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`,
         `<meta name="referrer" content="no-referrer" />`,
-        `<meta name="description" content="${DESCRIPTION}" />`,
-        `<meta property="og:title" content="Medoc" />`,
-        `<meta property="og:description" content="${DESCRIPTION}" />`,
       ].join("\n    ");
       const charset = '<meta charset="UTF-8" />';
       return html.replace(charset, `${charset}\n    ${tags}`);
@@ -100,7 +97,7 @@ export default defineConfig({
         name: "Medoc",
         short_name: "Medoc",
         description: DESCRIPTION,
-        lang: "fr",
+        lang: "en",
         id: "/",
         start_url: "./",
         scope: "./",
@@ -116,10 +113,13 @@ export default defineConfig({
         // The app shell and the scanner's wasm; medicine data is cached as it is read.
         globPatterns: ["**/*.{js,css,html,svg,wasm,json}"],
         // move.html copies the data of the former address: it always comes from the network.
-        globIgnores: ["data/**", "models.json", "version.json", "move.html"],
+        // So do the pages made for search engines.
+        globIgnores: ["data/**", "models.json", "version.json", "move.html", "about/**"],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/move\.html/],
+        navigateFallbackDenylist: [
+          /\/(?:move\.html|about(?:\/|$)|robots\.txt|sitemap\.xml|og\.png)/,
+        ],
         runtimeCaching: [
           {
             // What changes every day: fresh when online, the last copy offline.

@@ -2,6 +2,7 @@
 export const en = {
   common: {
     appName: "Medoc",
+    pageTitle: "Medoc: medicine leaflets, home cabinet and dose reminders",
     tagline: "Scan a box, read the leaflet, follow your medicines.",
     save: "Save",
     cancel: "Cancel",
@@ -447,6 +448,7 @@ export const en = {
     aboutTitle: "About",
     about:
       "Medoc is open source (MIT). Not a medical device: the information comes from public databases and may be incomplete or out of date.",
+    aboutPage: "What Medoc does, and its limits",
     code: "Source code",
   },
   status: {
