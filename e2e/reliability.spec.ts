@@ -1,0 +1,265 @@
+import { expect, type Page, test } from "@playwright/test";
+import { fakeModel, offlineData } from "./helpers";
+
+test.use({
+  locale: "fr-FR",
+  timezoneId: "Europe/Paris",
+  viewport: { width: 360, height: 740 },
+  serviceWorkers: "block",
+});
+
+test.beforeEach(async ({ page }) => {
+  await offlineData(page);
+});
+
+/** Plans a treatment of the medicine at the given times. */
+async function plan(page: Page, med: string, times: string[]) {
+  await page.goto(`./#/treatment/new?cc=fr&med=${med}`);
+  for (let i = 1; i < times.length; i++)
+    await page.getByRole("button", { name: "Ajouter une heure" }).click();
+  for (const [i, time] of times.entries()) await page.getByLabel("Heure").nth(i).fill(time);
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+}
+
+test("the app left open over midnight shows the new day, and reminds of every dose", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const shown: string[] = [];
+    class Fake {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      constructor(title: string, o: { body: string }) {
+        shown.push(`${title} | ${o.body}`);
+      }
+    }
+    Object.assign(window, { Notification: Fake, shown });
+  });
+  await page.clock.install({ time: new Date("2026-12-23T23:55:00+01:00") });
+  await plan(page, "60234100", ["23:57", "00:01"]);
+  await plan(page, "63922956", ["00:01"]);
+  await page.getByLabel(/Rappels quand l'app est ouverte/).click();
+  await expect(page.getByLabel(/Rappels quand l'app est ouverte/)).toBeChecked();
+
+  await page.goto("./#/today");
+  await expect(page.getByText("mercredi 23 décembre 2026")).toBeVisible();
+  // Every dose of the 23rd is recorded.
+  const due = page.getByRole("button", { name: "Pris" });
+  await expect(due).toHaveCount(3);
+  for (const left of [2, 1, 0]) {
+    await due.first().click();
+    await expect(due).toHaveCount(left);
+  }
+  // Half a minute past midnight.
+  await page.clock.runFor(5.5 * 60_000);
+  await expect(page.getByText("jeudi 24 décembre 2026")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pris" })).toHaveCount(3);
+
+  await page.clock.runFor(4 * 60_000);
+  const shown = () => page.evaluate(() => (window as unknown as { shown: string[] }).shown);
+  await expect.poll(async () => (await shown()).length).toBe(2);
+  expect((await shown()).every((s) => s.includes("00:01"))).toBe(true);
+  // Twenty-four hours later, still open: the next ones come too.
+  await page.clock.fastForward("23:52:00");
+  await page.clock.runFor(2 * 60_000);
+  await expect.poll(async () => (await shown()).some((s) => s.includes("23:57"))).toBe(true);
+});
+
+test("two doses at the same time are refused; a dose whose hour changed keeps what was taken", async ({
+  page,
+}) => {
+  await page.goto("./#/treatment/new?cc=fr&med=60234100");
+  const unit = page.getByLabel("Unité");
+  await expect(unit).toHaveValue("comprimé");
+  expect(await unit.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Ajouter une heure" }).click();
+  await page.getByLabel("Heure").nth(1).fill("08:00");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText(/^Deux prises ont la même heure/)).toBeVisible();
+  await page.getByRole("button", { name: "Supprimer" }).nth(1).click();
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+
+  await page.goto("./#/today");
+  // The name has room beside the hour, whatever the buttons need.
+  const name = page.getByRole("link", { name: /DOLIPRANE/ });
+  expect((await name.boundingBox())?.width).toBeGreaterThan(150);
+  await page.getByRole("button", { name: "Pris" }).click();
+  await page.getByRole("link", { name: /DOLIPRANE/ }).click();
+  await page.getByLabel("Heure").fill("09:00");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+  await page.goto("./#/today");
+  const rows = page.locator("main li");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("08:00");
+  await expect(rows.first()).toContainText("Annuler");
+});
+
+test("a slow answer to an earlier search does not replace the results on screen", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(/api\.fda\.gov\/drug\/ndc/, async (route) => {
+    await held;
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        results: [
+          {
+            product_ndc: "1-1",
+            product_type: "HUMAN OTC DRUG",
+            brand_name: "Advil",
+            packaging: [],
+          },
+        ],
+      }),
+    });
+  });
+  await page.goto("./#/search");
+  await page.getByRole("searchbox").fill("advil");
+  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("searchbox").fill("doliprane");
+  await expect(page.getByRole("link", { name: /DOLIPRANE 1000 mg/ })).toBeVisible();
+  release();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("link", { name: /DOLIPRANE 1000 mg/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Advil/ })).toHaveCount(0);
+});
+
+test("a box read by the AI on a photo is a choice, marked as read by the AI", async ({ page }) => {
+  await fakeModel(page, {
+    json: {
+      name: "Doliprane",
+      strength: "1000 mg",
+      form: "comprimé",
+      codes: ["3400935955838"],
+      lot: "A1",
+      expiry: "2027-04",
+    },
+  });
+  await page.goto("./#/scan");
+  const blank = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    c.getContext("2d")?.fillRect(0, 0, 64, 64);
+    return c.toDataURL("image/png").split(",")[1] ?? "";
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "box.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(blank, "base64"),
+  });
+  const choice = page.getByRole("link", { name: /DOLIPRANE 1000 mg/ });
+  await expect(choice).toHaveCount(1);
+  await expect(page).toHaveURL(/#\/scan$/);
+  await choice.click();
+  await expect(page.getByText("Lu sur la photo par l'IA : à vérifier sur la boîte")).toBeVisible();
+  // A month alone lasts until its last day.
+  await expect(page.getByText("Lot A1 · Expire le 30 avr. 2027")).toBeVisible();
+});
+
+test("restoring a backup asks first and can be undone; a damaged file changes nothing", async ({
+  page,
+}) => {
+  await page.goto("./#/item/new?cc=fr&med=60234100");
+  await page.getByLabel("Notes").fill("à garder");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page).toHaveURL(/#\/cabinet$/);
+  await page.goto("./#/settings");
+  const file = (content: string) => ({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(content),
+  });
+  const input = page.locator('input[type="file"][accept="application/json,.json"]');
+  await input.setInputFiles(file('{"app":"medoc-ai","version":1'));
+  await expect(page.getByText(/n'est pas une sauvegarde de Medoc/)).toBeVisible();
+
+  const empty = { app: "medoc-ai", version: 1, exportedAt: "2026-01-01T00:00:00Z" };
+  await input.setInputFiles(
+    file(JSON.stringify({ ...empty, profiles: [], items: [], treatments: [], intakes: [] })),
+  );
+  await expect(page.getByText(/va remplacer ce qui est sur cet appareil \(1 boîtes/)).toBeVisible();
+  await page.getByRole("button", { name: "Remplacer" }).click();
+  await expect(page.getByText("Sauvegarde restaurée.")).toBeVisible();
+  await page.getByRole("button", { name: /^Annuler la restauration/ }).click();
+  await expect(page.getByText(/^Restauration annulée/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Annuler la restauration/ })).toHaveCount(0);
+  await page.goto("./#/cabinet");
+  await expect(page.getByRole("link", { name: /DOLIPRANE/ })).toBeVisible();
+});
+
+test("a deletion the storage refuses is not said to be done", async ({ page }) => {
+  await page.goto("./#/item/new?cc=fr&med=60234100");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page).toHaveURL(/#\/cabinet$/);
+  await page.evaluate(() => {
+    const refuse = () => {
+      throw new DOMException("Blocked", "UnknownError");
+    };
+    IDBObjectStore.prototype.delete = refuse;
+    IDBObjectStore.prototype.clear = refuse;
+  });
+  await page.getByRole("link", { name: /DOLIPRANE/ }).click();
+  await page.getByRole("button", { name: "Supprimer" }).click();
+  await page.getByRole("button", { name: "Oui", exact: true }).click();
+  await expect(page.getByText(/^Non enregistré/)).toBeVisible();
+
+  await page.goto("./#/settings");
+  await page.getByRole("button", { name: "Tout supprimer" }).click();
+  await page.getByRole("button", { name: "Oui, tout supprimer" }).click();
+  await expect(page.getByText(/^Non enregistré/)).toBeVisible();
+  await expect(page.getByText("Tout a été supprimé.")).toHaveCount(0);
+});
+
+test("a browser that blocks site data still opens the app and its leaflets", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const name of ["indexedDB", "localStorage", "sessionStorage"])
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        },
+      });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./#/med/fr/60234100");
+  await expect(page.getByRole("heading", { name: /DOLIPRANE 1000 mg/ })).toBeVisible();
+  await page.getByRole("tab", { name: "Notice" }).click();
+  await expect(page.locator("#sec-rcp-4\\.5")).toBeVisible();
+  for (const to of ["settings", "today", "alerts"]) await page.goto(`./#/${to}`);
+  await expect(page.getByRole("main")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("what a first visit reads is kept for the next one without a network", async ({ page }) => {
+  await page.goto("./#/med/fr/60234100");
+  await expect(page.getByRole("heading", { name: /DOLIPRANE 1000 mg/ })).toBeVisible();
+  const kept = (file: string) =>
+    page.evaluate(async (f) => Boolean(await caches.match(new URL(f, document.baseURI))), file);
+  await expect.poll(() => kept("data/countries.json")).toBe(true);
+  await expect.poll(() => kept("data/fr/manifest.json")).toBe(true);
+});
+
+test("a leaflet the app does not have still leads to the official one", async ({ page }) => {
+  await page.route(/\/docs\/60234100/, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("./#/med/fr/60234100");
+  await page.getByRole("tab", { name: "Notice" }).click();
+  await expect(page.getByRole("link", { name: "Notice", exact: true })).toHaveAttribute(
+    "href",
+    /base-donnees-publique\.medicaments\.gouv\.fr\/medicament\/60234100/,
+  );
+});
+
+test("the skip link goes to the content and stays on the page", async ({ page }) => {
+  await page.goto("./#/settings");
+  await page.getByRole("button", { name: "Aller au contenu" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main")).toBeFocused();
+  await expect(page).toHaveURL(/#\/settings$/);
+});
