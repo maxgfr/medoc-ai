@@ -93,10 +93,14 @@ describe("leaflet and RCP page", () => {
     expect(byId.get("notice-3")?.text).toContain("Voie orale");
   });
 
+  test("the dose table keeps the < of a creatinine clearance", () => {
+    expect(sections.find((s) => s.id === "rcp-4.2")?.text).toContain("<10 mL/min");
+  });
+
   test("no page chrome in the text", () => {
     for (const s of sections) {
       expect(s.text).not.toContain("Redirection vers le haut");
-      expect(s.text).not.toMatch(/<\w/);
+      expect(s.text).not.toMatch(/<\/?[a-z]/i);
     }
   });
 });
