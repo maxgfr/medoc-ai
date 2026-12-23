@@ -126,6 +126,32 @@ export function nextDose(
   return null;
 }
 
+/**
+ * The day a plan written now starts: the one of its next dose. A dose of this morning, planned
+ * in the evening, was not missed: the first one is tomorrow's.
+ */
+export function startOf(t: Treatment, now: Date): string {
+  const today = localDay(now);
+  return nextDose([{ ...t, start: today }], [], now)?.date ?? today;
+}
+
+/** The first dose still to come of a plan being written, whatever the day it starts. */
+export function firstDose(t: Treatment, now: Date): DueDose | null {
+  if (!isDay(t.start)) return null;
+  // From just before its first day: the search looks one week ahead.
+  const before = new Date(`${t.start}T00:00:00`).getTime() - 1;
+  return nextDose([t], [], new Date(Math.max(now.getTime(), before)));
+}
+
+/**
+ * Late once the minute it is due in is over. A dose due before the treatment was written down
+ * is not: nobody could have recorded it at its time.
+ */
+export function isLate(d: DueDose, now: Date): boolean {
+  const at = doseAt(d).getTime();
+  return !d.intake && now.getTime() - at >= 60_000 && !(at < Date.parse(d.treatment.createdAt));
+}
+
 /** The doses whose time came after `from` and up to `to`, not recorded: the ones to remind of now. */
 export function dosesBetween(
   treatments: Treatment[],

@@ -7,8 +7,8 @@ import { useLocale, useT } from "../i18n/react";
 import {
   addDays,
   type DueDose,
-  doseAt,
   dosesOn,
+  isLate,
   localDay,
   nextDose,
   recordId,
@@ -116,8 +116,7 @@ export function Today({ date }: { date?: string }) {
       ) : doses.length ? (
         <ul className="grid gap-2">
           {doses.map((d) => {
-            // Late once the minute it is due in is over.
-            const late = !d.intake && now.getTime() - doseAt(d).getTime() >= 60_000;
+            const late = isLate(d, now);
             return (
               <li
                 key={`${d.treatment.id}-${d.time}-${d.sameTime?.n ?? 1}`}

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fakeModel, offlineData } from "./helpers";
+import { fakeModel, offlineData, startToday } from "./helpers";
 
 test.use({ locale: "fr-FR", viewport: { width: 390, height: 844 } });
 
@@ -53,6 +53,7 @@ test("search, plan a treatment, record a dose, export the calendar", async ({ pa
   await page.getByRole("link", { name: /DOLIPRANE 1000 mg/ }).click();
   await page.getByRole("link", { name: "Planifier un traitement" }).click();
   await expect(page.getByLabel("Unité")).toHaveValue("comprimé");
+  await startToday(page);
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page).toHaveURL(/#\/treatments$/);
   await expect(page.getByText("1 comprimé à 08:00")).toBeVisible();

@@ -86,3 +86,12 @@ export async function fakeModel(page: Page, answer: { json?: unknown; chunks?: s
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByText("Enregistré.")).toBeVisible();
 }
+
+/** In the form of a treatment, starts it today even when the time of its dose is over. */
+export async function startToday(page: Page) {
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+  await page.getByLabel("Du", { exact: true }).fill(today);
+}

@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import type { Intake, Treatment } from "../db/model";
 import { treatmentsToIcs } from "./ics";
-import { activeOn, adherence, dosesBetween, dosesOn, intakeId, isDay, nextDose } from "./schedule";
+import {
+  activeOn,
+  adherence,
+  dosesBetween,
+  dosesOn,
+  firstDose,
+  intakeId,
+  isDay,
+  isLate,
+  nextDose,
+  startOf,
+} from "./schedule";
 
 const base: Treatment = {
   id: "t1",
@@ -178,6 +189,66 @@ describe("a treatment given to someone else", () => {
       expect(
         dosesOn([{ ...base, ...over }], taken, "2026-10-15").map((d) => [d.time, d.intake?.status]),
       ).toEqual([["08:00", "taken"]]);
+  });
+});
+
+describe("a treatment written down in the evening", () => {
+  const evening = new Date("2026-10-15T21:00:00");
+  const plan = (times: string[], over: Partial<Treatment> = {}): Treatment => {
+    const { end: _, ...rest } = base;
+    return {
+      ...rest,
+      doses: times.map((time) => ({ time, amount: "1", unit: "x" })),
+      createdAt: evening.toISOString(),
+      ...over,
+    };
+  };
+
+  test("starts the day of its next dose", () => {
+    expect(startOf(plan(["08:00"]), evening)).toBe("2026-10-16");
+    expect(startOf(plan(["08:00", "20:00"]), evening)).toBe("2026-10-16");
+    expect(startOf(plan(["08:00", "22:00"]), evening)).toBe("2026-10-15");
+    // 15 October 2026 is a Thursday: on Mondays, and on Thursdays.
+    expect(startOf(plan(["08:00"], { days: [1] }), evening)).toBe("2026-10-19");
+    expect(startOf(plan(["08:00"], { days: [4] }), evening)).toBe("2026-10-22");
+    // An hour not typed yet: today, as long as nothing can be said.
+    expect(startOf(plan([""]), evening)).toBe("2026-10-15");
+  });
+
+  test("shows its first dose, whatever the day chosen", () => {
+    const first = (t: Treatment) => {
+      const d = firstDose(t, evening);
+      return d && [d.date, d.time];
+    };
+    expect(first(plan(["08:00"], { start: "2026-10-16" }))).toEqual(["2026-10-16", "08:00"]);
+    expect(first(plan(["08:00"], { start: "2026-10-15" }))).toEqual(["2026-10-16", "08:00"]);
+    expect(first(plan(["00:00"], { start: "2026-12-01" }))).toEqual(["2026-12-01", "00:00"]);
+    expect(first(plan(["08:00"], { start: "2026-12-01", days: [1] }))).toEqual([
+      "2026-12-07",
+      "08:00",
+    ]);
+    expect(first(plan(["08:00"], { start: "2026-10-10", end: "2026-10-12" }))).toBeNull();
+    expect(first(plan(["08:00"], { start: "" }))).toBeNull();
+  });
+
+  test("a dose from before it was written down is listed, and not late", () => {
+    const t = plan(["08:00", "21:30"], { start: "2026-10-15" });
+    const late = (at: string, day = "2026-10-15", intakes: Intake[] = []) =>
+      dosesOn([t], intakes, day).map((d) => [d.time, isLate(d, new Date(at))]);
+    expect(late("2026-10-15T21:00:00")).toEqual([
+      ["08:00", false],
+      ["21:30", false],
+    ]);
+    // The minute it is due in is not over, then it is.
+    expect(late("2026-10-15T21:30:59")[1]).toEqual(["21:30", false]);
+    expect(late("2026-10-15T21:31:00")[1]).toEqual(["21:30", true]);
+    expect(late("2026-10-16T08:01:00", "2026-10-16")[0]).toEqual(["08:00", true]);
+    const taken = [intake("2026-10-16", "08:00")];
+    expect(late("2026-10-16T08:01:00", "2026-10-16", taken)[0]).toEqual(["08:00", false]);
+    // A date that cannot be read hides nothing.
+    expect(isLate(dosesOn([{ ...t, createdAt: "" }], [], "2026-10-15")[0] as never, evening)).toBe(
+      true,
+    );
   });
 });
 

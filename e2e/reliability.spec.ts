@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fakeModel, offlineData } from "./helpers";
+import { fakeModel, offlineData, startToday } from "./helpers";
 
 test.use({
   locale: "fr-FR",
@@ -12,12 +12,13 @@ test.beforeEach(async ({ page }) => {
   await offlineData(page);
 });
 
-/** Plans a treatment of the medicine at the given times. */
+/** Plans a treatment of the medicine at the given times, from today. */
 async function plan(page: Page, med: string, times: string[]) {
   await page.goto(`./#/treatment/new?cc=fr&med=${med}`);
   for (let i = 1; i < times.length; i++)
     await page.getByRole("button", { name: "Ajouter une heure" }).click();
   for (const [i, time] of times.entries()) await page.getByLabel("Heure").nth(i).fill(time);
+  await startToday(page);
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page).toHaveURL(/#\/treatments$/);
 }
@@ -66,6 +67,30 @@ test("the app left open over midnight shows the new day, and reminds of every do
   await expect.poll(async () => (await shown()).some((s) => s.includes("23:57"))).toBe(true);
 });
 
+test("a treatment planned in the evening starts with the next dose, and nothing is late", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-23T21:00:00+01:00") });
+  await page.goto("./#/treatment/new?cc=fr&med=60234100");
+  const start = page.getByLabel("Du", { exact: true });
+  await expect(start).toHaveValue("2026-12-24");
+  await expect(page.getByText("Première prise : jeudi 24 décembre 2026 à 08:00")).toBeVisible();
+  // With a dose left today, it starts today.
+  await page.getByLabel("Heure").fill("22:00");
+  await expect(start).toHaveValue("2026-12-23");
+  await page.getByLabel("Heure").fill("08:00");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+  await page.goto("./#/today");
+  await expect(page.getByText("Rien de prévu ce jour-là.")).toBeVisible();
+
+  // Started today on purpose: this morning's dose can be recorded, and is not called late.
+  await plan(page, "63922956", ["08:00"]);
+  await page.goto("./#/today");
+  await expect(page.getByRole("button", { name: "Pris" })).toHaveCount(1);
+  await expect(page.getByText("En retard")).toHaveCount(0);
+});
+
 test("two doses at the same time are refused; a dose whose hour changed keeps what was taken", async ({
   page,
 }) => {
@@ -78,6 +103,7 @@ test("two doses at the same time are refused; a dose whose hour changed keeps wh
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByText(/^Deux prises ont la même heure/)).toBeVisible();
   await page.getByRole("button", { name: "Supprimer" }).nth(1).click();
+  await startToday(page);
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page).toHaveURL(/#\/treatments$/);
 

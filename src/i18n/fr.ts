@@ -237,6 +237,7 @@ export const fr = {
     start: "Du",
     end: "Au",
     endHint: "Vide pour un traitement au long cours",
+    firstDose: "Première prise : {date} à {time}",
     notes: "Notes",
     notesHint: "Pendant le repas, au coucher…",
     box: "Boîte utilisée",

@@ -227,6 +227,7 @@ export const en = {
     start: "From",
     end: "Until",
     endHint: "Empty for a long-term treatment",
+    firstDose: "First dose: {date} at {time}",
     notes: "Notes",
     notesHint: "With food, before bed…",
     box: "Box used",

@@ -1,9 +1,11 @@
 import { type FormEvent, useState } from "react";
 import type { CountryId } from "../../shared/schema";
+import { useNow } from "../app/clock";
 import { deleteTreatment, kept, saveTreatment } from "../db/db";
 import { type Dose, type Treatment, uid } from "../db/model";
-import { useT } from "../i18n/react";
-import { hasSameTime, localDay } from "../reminders/schedule";
+import { formatDate } from "../i18n";
+import { useLocale, useT } from "../i18n/react";
+import { firstDose, hasSameTime, localDay, startOf } from "../reminders/schedule";
 import { useMedicine } from "./hooks";
 import { Button, Empty, Field, Icon, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href } from "./router";
@@ -61,8 +63,14 @@ function NewTreatment({ country, med, item }: { country: CountryId; med: string;
 
 function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?: boolean }) {
   const t = useT();
+  const locale = useLocale();
   const { reload, items, profiles } = useApp();
-  const [tr, setTr] = useState(initial);
+  const now = useNow();
+  const [written, setTr] = useState(initial);
+  // A new plan starts the day of its next dose, until someone chooses the day.
+  const [startChosen, setStartChosen] = useState(!isNew);
+  const tr = startChosen ? written : { ...written, start: startOf(written, now) };
+  const first = isNew ? firstDose(tr, now) : null;
   const [confirm, setConfirm] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const boxes = items.filter(
@@ -217,7 +225,10 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
               type="date"
               required
               value={tr.start}
-              onChange={(e) => setTr((p) => ({ ...p, start: e.target.value }))}
+              onChange={(e) => {
+                setStartChosen(true);
+                setTr((p) => ({ ...p, start: e.target.value }));
+              }}
             />
           </Field>
           <Field label={t("treat.end")} hint={t("treat.endHint")}>
@@ -230,6 +241,14 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
             />
           </Field>
         </div>
+        {first ? (
+          <p className="text-sm text-stone-600 dark:text-stone-300" role="status">
+            {t("treat.firstDose", {
+              date: formatDate(locale, first.date, "long"),
+              time: first.time,
+            })}
+          </p>
+        ) : null}
         {boxes.length ? (
           <Field label={t("treat.box")}>
             <select
