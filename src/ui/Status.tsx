@@ -40,10 +40,12 @@ export function UpdateBanner() {
 /** One line: all current, or what is not. */
 export function StatusLine() {
   const t = useT();
-  const { manifests, online } = useApp();
+  const { manifests, online, available } = useApp();
   const { latest } = useAppStatus();
   const old = (Object.values(manifests) as Manifest[]).filter(outdated);
-  const ok = latest === true && !old.length;
+  // An index whose date could not be read is not "up to date".
+  const ok =
+    latest === true && !old.length && available.length > 0 && available.every((c) => manifests[c]);
   return (
     <a
       href={`${href({ name: "settings" })}`}

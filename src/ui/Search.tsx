@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { CountryId } from "../../shared/schema";
 import { countryModule, inScope, type Scope } from "../countries/registry";
 import { type Hit, manifest, searchCountries } from "../data/repo";
@@ -23,10 +23,20 @@ export function Search({ q: initial = "" }: { q?: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
-  useEffect(() => setQ(initial), [initial]);
+  /** The address follows a submitted search: coming back from there, it must not replace what was typed since. */
+  const submittedText = useRef(initial);
+  useEffect(() => {
+    if (submittedText.current !== initial) setQ(initial);
+    submittedText.current = initial;
+  }, [initial]);
+
+  /** The latest search: a slower answer to an earlier one must not replace its results. */
+  const latest = useRef(0);
 
   async function run(query: string, s: Scope, submitted: boolean) {
+    const mine = ++latest.current;
     if (query.trim().length < 2) {
+      setLoading(false);
       setHits(null);
       return;
     }
@@ -38,17 +48,18 @@ export function Search({ q: initial = "" }: { q?: string }) {
         live: submitted,
         liveSearch: (c, text) => countryModule(c).liveSearch?.(text),
       });
-      setHits(res.hits);
-      setLiveCountries(res.liveCountries);
       const live: CountryId[] = [];
       if (!submitted)
         for (const c of countries)
           if ((await manifest(c))?.search === "live" && countryModule(c).liveSearch) live.push(c);
+      if (mine !== latest.current) return;
+      setHits(res.hits);
+      setLiveCountries(res.liveCountries);
       setWaitingLive(live);
     } catch {
-      setError(true);
+      if (mine === latest.current) setError(true);
     } finally {
-      setLoading(false);
+      if (mine === latest.current) setLoading(false);
     }
   }
 
@@ -60,6 +71,7 @@ export function Search({ q: initial = "" }: { q?: string }) {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    submittedText.current = q.trim();
     go({ name: "search", q: q.trim() }, { replace: true });
     void run(q, scope, true);
   }

@@ -1,8 +1,8 @@
 /** Runs the import worker and stores its index in IndexedDB, in place of the published one. */
-import { type CountryId, searchEntry } from "../../shared/schema";
+import { type CountryId, SHARDS, searchEntry } from "../../shared/schema";
 import { saveLocalDataset } from "../db/db";
 import type { ImportRequest, ImportResponse } from "./import.worker";
-import { forget } from "./repo";
+import { forget, keepForOffline, manifest } from "./repo";
 
 export async function importFiles(country: CountryId, files: File[]): Promise<number> {
   const payload: ImportRequest = {
@@ -21,7 +21,7 @@ export async function importFiles(country: CountryId, files: File[]): Promise<nu
         payload.files.map((f) => f.bytes.buffer as ArrayBuffer),
       );
     });
-    if (!res.ok) throw new Error(res.error);
+    if (!res.ok) throw res.missing ? new MissingFile(res.error) : new Error(res.error);
     await saveLocalDataset(
       { country, manifest: res.manifest, search: res.meds.map(searchEntry), alerts: res.alerts },
       res.meds,
@@ -34,27 +34,51 @@ export async function importFiles(country: CountryId, files: File[]): Promise<nu
   }
 }
 
-/** Fetches a country's codes and search index once, so the service worker keeps them for offline scans. */
+/**
+ * Fetches a country's codes, medicines and search index once, so the service
+ * worker keeps them for offline scans. Throws when some could not be read: a
+ * scan without a network would then fail on them.
+ */
 export async function prefetchCountry(
   country: CountryId,
   onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
   const base = `${import.meta.env.BASE_URL}data/${country}`;
+  const shards = Array.from({ length: SHARDS }, (_, i) => i.toString(16).padStart(2, "0"));
   const urls = [
-    `${base}/search.json`,
-    ...Array.from(
-      { length: 256 },
-      (_, i) => `${base}/codes/${i.toString(16).padStart(2, "0")}.json`,
-    ),
+    `${base}/manifest.json`,
+    `${base}/alerts.json`,
+    ...((await manifest(country))?.search === "static" ? [`${base}/search.json`] : []),
+    ...shards.flatMap((s) => [`${base}/codes/${s}.json`, `${base}/meds/${s}.json`]),
   ];
   let done = 0;
+  let failed = 0;
   const queue = [...urls];
   await Promise.all(
     Array.from({ length: 8 }, async () => {
       for (let url = queue.shift(); url; url = queue.shift()) {
-        await fetch(url).catch(() => null);
+        // Read to the end: a response cut halfway is not kept.
+        const ok = await fetch(url, { cache: "no-cache" })
+          .then(async (res) => {
+            if (!res.ok) return false;
+            const copy = res.clone();
+            await res.arrayBuffer();
+            return keepForOffline(url, copy);
+          })
+          .catch(() => false);
+        if (!ok) failed++;
         onProgress?.(++done, urls.length);
       }
     }),
   );
+  if (failed) throw new IncompleteDownload(failed);
 }
+
+export class IncompleteDownload extends Error {
+  constructor(readonly files: number) {
+    super(`${files} files could not be downloaded`);
+  }
+}
+
+/** The files given to an import lack the one named, or it holds nothing. */
+export class MissingFile extends Error {}

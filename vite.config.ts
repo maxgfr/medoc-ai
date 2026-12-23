@@ -95,7 +95,7 @@ export default defineConfig({
       // form being filled is never reloaded under their fingers.
       registerType: "prompt",
       injectRegister: false,
-      includeAssets: ["icon.svg"],
+      includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
         name: "Medoc",
         short_name: "Medoc",
@@ -137,10 +137,12 @@ export default defineConfig({
             },
           },
           {
+            // US labels are read live: the copy kept is only for when there is no network.
             urlPattern: /^https:\/\/api\.fda\.gov\//,
-            handler: "StaleWhileRevalidate",
+            handler: "NetworkFirst",
             options: {
               cacheName: "medoc-openfda",
+              networkTimeoutSeconds: 8,
               expiration: { maxEntries: 300, maxAgeSeconds: 14 * 86_400 },
               cacheableResponse: { statuses: [200] },
             },

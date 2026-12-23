@@ -99,7 +99,8 @@ export function decodeEntities(s: string): string {
   });
 }
 
-const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escapeText = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
  * What a character set in the old Symbol font shows. Leaflets still carry it:

@@ -22,7 +22,12 @@ export type ImportResponse =
       codes: Record<string, string>;
       alerts: Alert[];
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /** `error` names the file that is missing, or that holds nothing. */
+      missing?: boolean;
+    };
 
 /** Every file, with zips opened (nested ones too). */
 function expand(files: ImportRequest["files"]): ImportRequest["files"] {
@@ -37,6 +42,8 @@ function expand(files: ImportRequest["files"]): ImportRequest["files"] {
   return out;
 }
 
+const missing = (file: string): ImportResponse => ({ ok: false, error: file, missing: true });
+
 function build(req: ImportRequest): ImportResponse {
   const files = expand(req.files);
   const now = new Date().toISOString();
@@ -50,8 +57,11 @@ function build(req: ImportRequest): ImportResponse {
         const kind = bdpmFileOf(f.name.split("/").pop() ?? f.name);
         if (kind) texts[kind] = decodeBytes(f.bytes);
       }
-      if (!texts.CIS_bdpm) return { ok: false, error: "CIS_bdpm.txt" };
+      if (!texts.CIS_bdpm) return missing("CIS_bdpm.txt");
       result = parseBdpm(texts);
+      // It replaces the published index: without medicines or pack codes no box could be found.
+      if (!result.meds.length) return missing("CIS_bdpm.txt");
+      if (!Object.keys(result.codes).length) return missing("CIS_CIP_bdpm.txt");
       attribution = "Source : Base de données publique des médicaments (import local).";
       licence = "Réutilisation libre — conditions de la BDPM";
       break;
@@ -61,7 +71,7 @@ function build(req: ImportRequest): ImportResponse {
       return { ok: false, error: "Germany is indexed by the GitHub Action only." };
     case "us": {
       const json = files.find((f) => f.name.endsWith(".json"));
-      if (!json) return { ok: false, error: "drug-ndc-*.json" };
+      if (!json) return missing("drug-ndc-*.json");
       result = { ...parseNdc(JSON.parse(new TextDecoder().decode(json.bytes))), alerts: [] };
       attribution = "Source: openFDA NDC Directory (local import).";
       licence = "Public domain (CC0)";
@@ -73,8 +83,9 @@ function build(req: ImportRequest): ImportResponse {
         const kind = dmdFileOf(f.name);
         if (kind && f.name.toLowerCase().endsWith(".xml")) texts[kind] = decodeBytes(f.bytes);
       }
-      if (!texts.amp) return { ok: false, error: "f_amp2_*.xml" };
+      if (!texts.amp) return missing("f_amp2_*.xml");
       result = { ...parseDmd(texts), alerts: [] };
+      if (!result.meds.length) return missing("f_amp2_*.xml");
       attribution =
         "Contains public sector information from the NHSBSA dm+d (local import), OGL v3.0.";
       licence = "Open Government Licence v3.0";

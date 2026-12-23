@@ -25,9 +25,32 @@ const BASE = `${import.meta.env.BASE_URL}data`;
  */
 const FRESH: RequestInit = { cache: "no-cache" };
 
+class HttpError extends Error {
+  constructor(
+    path: string,
+    readonly status: number,
+  ) {
+    super(`${path}: HTTP ${status}`);
+  }
+}
+
+/**
+ * The service worker answers from the second visit on: until then, what is read is
+ * put where it will look for it (the caches of vite.config.ts). Throws when there is no room for it.
+ */
+export async function keepForOffline(url: string, res: Response): Promise<boolean> {
+  if (typeof caches === "undefined" || navigator.serviceWorker?.controller) return true;
+  const daily = /\/(countries|manifest|alerts)\.json$/.test(url);
+  const cache = await caches.open(daily ? "medoc-index" : "medoc-data");
+  await cache.put(url, res);
+  return true;
+}
+
 async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}/${path}`, FRESH);
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  const url = `${BASE}/${path}`;
+  const res = await fetch(url, FRESH);
+  if (!res.ok) throw new HttpError(path, res.status);
+  void keepForOffline(url, res.clone()).catch(() => {});
   return (await res.json()) as T;
 }
 
@@ -68,7 +91,8 @@ export async function manifest(country: CountryId): Promise<Manifest | null> {
 export const OLD_AFTER_MS = 26 * 3_600_000;
 
 export function isOld(m: Manifest, now = Date.now()): boolean {
-  return now - Date.parse(m.generatedAt) > OLD_AFTER_MS;
+  // Written this way round, a date that cannot be read counts as old.
+  return !(now - Date.parse(m.generatedAt) <= OLD_AFTER_MS);
 }
 
 /** Where a country's index comes from. */
@@ -77,13 +101,19 @@ export async function sourceOf(country: CountryId): Promise<"local" | "published
   return (await manifest(country)) ? "published" : "none";
 }
 
-/** The medicine id a pack code is, if the index has it. */
+/**
+ * The medicine id a pack code is, if the index has it. An index that cannot be
+ * read (offline) throws: "not found" is only said of an index that was read.
+ */
 export async function codeToId(country: CountryId, code: string): Promise<string | undefined> {
   if (await localDataset(country)) return localCode(country, code);
   const shard = await once(`codes:${country}:${shardOf(code)}`, () =>
     getJson<Record<string, string>>(`${country}/codes/${shardOf(code)}.json`),
-  ).catch(() => ({}) as Record<string, string>);
-  return shard[code];
+  ).catch((err: unknown) => {
+    if (err instanceof HttpError && err.status === 404) return {} as Record<string, string>;
+    throw err;
+  });
+  return Object.hasOwn(shard, code) ? shard[code] : undefined;
 }
 
 export async function medicine(country: CountryId, id: string): Promise<Medicine | undefined> {
@@ -146,6 +176,15 @@ function buildIndex(entries: SearchEntry[]): MiniSearch<SearchEntry> {
   return index;
 }
 
+/**
+ * Best matches first. A medicine that is not sold any more counts for less, but
+ * its exact name still comes before a marketed one that is only spelled like it.
+ */
+export function rank<T extends { m: 0 | 1; score: number }>(results: T[]): T[] {
+  const weight = (r: T) => r.score * (r.m ? 1 : 0.6);
+  return [...results].sort((a, b) => weight(b) - weight(a));
+}
+
 async function searchIndex(country: CountryId): Promise<MiniSearch<SearchEntry> | null> {
   return once(`search:${country}`, async () => {
     const local = await localDataset(country);
@@ -165,9 +204,7 @@ export async function searchStatic(
   const index = await searchIndex(country);
   if (!index) return null;
   const results = index.search(query) as unknown as (SearchEntry & { score: number })[];
-  // Marketed medicines first at equal relevance.
-  return results
-    .sort((a, b) => b.m - a.m || b.score - a.score)
+  return rank(results)
     .slice(0, limit)
     .map((e) => toHit(country, e));
 }

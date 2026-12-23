@@ -9,6 +9,7 @@ import {
   OPENFDA,
 } from "../../shared/countries/us/parse";
 import type { Docs } from "../../shared/schema";
+import { isoDate } from "../../shared/text";
 import type { Hit } from "../data/repo";
 import type { CountryModule } from "./types";
 
@@ -37,12 +38,12 @@ export const unitedStates: CountryModule = {
     const json = await openFda<{ results?: Record<string, unknown>[] }>(labelQuery(med.ref));
     const label = json?.results?.[0];
     if (!label) return null;
-    const effective = typeof label.effective_time === "string" ? label.effective_time : "";
+    const updatedAt = isoDate(String(label.effective_time ?? ""));
     return {
       id: med.id,
-      fetchedAt: effective
-        ? `${effective.slice(0, 4)}-${effective.slice(4, 6)}-${effective.slice(6, 8)}`
-        : today(),
+      // The label's own date is the one of its text, not of a check against the source.
+      fetchedAt: "",
+      ...(updatedAt ? { updatedAt } : {}),
       sections: labelSections(label),
     } satisfies Docs;
   },
