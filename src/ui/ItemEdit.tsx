@@ -1,5 +1,5 @@
 /** A box in the cabinet: added from a medicine page (pre-filled by the scan) or edited. */
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import type { CountryId } from "../../shared/schema";
 import { deleteItem, kept, putItem } from "../db/db";
 import { type Item, uid } from "../db/model";
@@ -18,7 +18,7 @@ export function ItemEdit(
   if ("id" in props) {
     const item = items.find((i) => i.id === props.id);
     return item ? (
-      <ItemForm initial={item} />
+      <ItemForm key={item.id} initial={item} />
     ) : (
       <Empty icon="cabinet" title={t("common.notFound")} />
     );
@@ -56,7 +56,12 @@ function NewItem({ country, med, scan }: { country: CountryId; med: string; scan
     ...(pack ? { quantity: pack.label } : {}),
     addedAt: new Date().toISOString(),
   };
-  return <ItemForm initial={item} isNew />;
+  return (
+    <>
+      {scan?.ai ? <Notice tone="warn">{t("scan.readByAi")}</Notice> : null}
+      <ItemForm key={`${country}:${med}`} initial={item} isNew />
+    </>
+  );
 }
 
 function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }) {
@@ -65,7 +70,6 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
   const [item, setItem] = useState(initial);
   const [confirm, setConfirm] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
-  useEffect(() => setItem(initial), [initial]);
   const duplicate =
     isNew && item.serial
       ? items.some(
@@ -98,7 +102,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
   }
 
   async function remove() {
-    await deleteItem(item.id);
+    if (!(await kept(deleteItem(item.id)))) return setUnsaved(true);
     await reload();
     go({ name: "cabinet" }, { replace: true });
   }

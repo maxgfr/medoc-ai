@@ -20,6 +20,7 @@ export function Treatments() {
   const reminders = useLoad(() => getKv<boolean>(REMINDERS_KEY), []);
   const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
   const [unsaved, setUnsaved] = useState(false);
+  const [denied, setDenied] = useState(false);
   const on = remindersOn ?? (reminders.status === "ready" ? Boolean(reminders.value) : false);
 
   const current = treatments.filter((x) => !x.end || x.end >= today);
@@ -41,6 +42,7 @@ export function Treatments() {
   async function toggleReminders() {
     if (!on) {
       const p = await askPermission();
+      setDenied(p !== "granted");
       if (p !== "granted") return;
     }
     if (!(await kept(setKv(REMINDERS_KEY, !on)))) return setUnsaved(true);
@@ -118,6 +120,9 @@ export function Treatments() {
           <section className="card grid gap-3">
             <h2 className="font-semibold">{t("treat.exportIcs")}</h2>
             <p className="text-sm text-stone-600 dark:text-stone-300">{t("treat.exportIcsHint")}</p>
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              {t("treat.exportIcsAgain")}
+            </p>
             <Button
               variant="secondary"
               icon="download"
@@ -139,6 +144,7 @@ export function Treatments() {
                 <span className="block text-xs text-stone-500">{t("treat.remindersHint")}</span>
               </span>
             </label>
+            {denied ? <Notice tone="warn">{t("alert.notifyDenied")}</Notice> : null}
           </section>
         </>
       ) : (

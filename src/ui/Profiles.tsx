@@ -38,7 +38,7 @@ export function Profiles() {
   }
 
   async function remove(id: string) {
-    await deleteProfile(id);
+    if (!(await kept(deleteProfile(id)))) return setUnsaved(true);
     setConfirm(null);
     await reload();
   }

@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Manifest } from "../../shared/schema";
 import type { Concern } from "../alerts/match";
 import { countryModule } from "../countries/registry";
-import { setKv } from "../db/db";
+import { getKv, kept, setKv } from "../db/db";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { askPermission, REMINDERS_KEY } from "../reminders/notify";
@@ -73,11 +73,22 @@ export function Alerts() {
   const [perm, setPerm] = useState(() =>
     typeof Notification === "undefined" ? "denied" : Notification.permission,
   );
+  /** Allowed by the browser is not enough: they are on once the choice is stored. */
+  const [on, setOn] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  useEffect(() => {
+    void getKv<boolean>(REMINDERS_KEY)
+      .then((v) => setOn(Boolean(v)))
+      .catch(() => {});
+  }, []);
 
   async function enable() {
     const p = await askPermission();
     setPerm(p);
-    if (p === "granted") await setKv(REMINDERS_KEY, true).catch(() => {});
+    if (p !== "granted") return;
+    const stored = await kept(setKv(REMINDERS_KEY, true));
+    setOn(stored);
+    setUnsaved(!stored);
   }
 
   return (
@@ -94,7 +105,8 @@ export function Alerts() {
       ) : (
         <Empty icon="bell" title={t("alert.empty")} />
       )}
-      {perm === "granted" ? (
+      {unsaved ? <Notice tone="error">{t("common.notStored")}</Notice> : null}
+      {perm === "granted" && on ? (
         <Notice>{t("alert.notifyOn")}</Notice>
       ) : perm === "denied" ? (
         <Notice tone="warn">{t("alert.notifyDenied")}</Notice>

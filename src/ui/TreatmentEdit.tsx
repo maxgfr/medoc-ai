@@ -16,7 +16,11 @@ export function TreatmentEdit(
   const { treatments } = useApp();
   if ("id" in props) {
     const tr = treatments.find((x) => x.id === props.id);
-    return tr ? <TreatmentForm initial={tr} /> : <Empty icon="pill" title={t("common.notFound")} />;
+    return tr ? (
+      <TreatmentForm key={tr.id} initial={tr} />
+    ) : (
+      <Empty icon="pill" title={t("common.notFound")} />
+    );
   }
   return (
     <NewTreatment
@@ -78,16 +82,24 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
       return next;
     });
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const doses = [...tr.doses].sort((a, b) => a.time.localeCompare(b.time));
-    if (!(await kept(putTreatment({ ...tr, doses })))) return setUnsaved(true);
+  // A dose is recorded by its time: with twice the same one, taking one would tick both.
+  const sameTime = new Set(tr.doses.map((d) => d.time)).size < tr.doses.length;
+
+  async function store(next: Treatment) {
+    if (sameTime) return;
+    const doses = [...next.doses].sort((a, b) => a.time.localeCompare(b.time));
+    if (!(await kept(putTreatment({ ...next, doses })))) return setUnsaved(true);
     await reload();
     go({ name: "treatments" }, { replace: true });
   }
 
+  function save(e: FormEvent) {
+    e.preventDefault();
+    void store(tr);
+  }
+
   async function remove() {
-    await deleteTreatment(tr.id);
+    if (!(await kept(deleteTreatment(tr.id)))) return setUnsaved(true);
     await reload();
     go({ name: "treatments" }, { replace: true });
   }
@@ -102,7 +114,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: rows are positions in a controlled list; a key on the time would remount the row while it is typed in.
             key={i}
-            className="grid grid-cols-[auto_5rem_1fr_auto] items-end gap-2"
+            className="grid grid-cols-[auto_1fr_auto] items-end gap-2 sm:grid-cols-[auto_5rem_1fr_auto]"
           >
             <Field label={t("treat.time")}>
               <input
@@ -122,14 +134,17 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
                 onChange={(e) => setDose(i, { amount: e.target.value })}
               />
             </Field>
-            <Field label={t("treat.unit")}>
-              <input
-                className="input"
-                required
-                value={d.unit}
-                onChange={(e) => setDose(i, { unit: e.target.value })}
-              />
-            </Field>
+            {/* On a phone the unit has a line of its own: cut to "com", it says nothing. */}
+            <div className="order-last col-span-3 sm:order-none sm:col-span-1">
+              <Field label={t("treat.unit")}>
+                <input
+                  className="input"
+                  required
+                  value={d.unit}
+                  onChange={(e) => setDose(i, { unit: e.target.value })}
+                />
+              </Field>
+            </div>
             <button
               type="button"
               className="mb-1 rounded-lg p-2 text-stone-500 hover:bg-stone-100 disabled:opacity-30 dark:hover:bg-stone-800"
@@ -141,6 +156,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
             </button>
           </div>
         ))}
+        {sameTime ? <Notice tone="error">{t("treat.sameTime")}</Notice> : null}
         <Button
           variant="ghost"
           icon="plus"
@@ -152,7 +168,10 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
                 ...p.doses,
                 {
                   ...(p.doses.at(-1) ?? { amount: "1", unit: t("treat.unitDefault") }),
-                  time: "20:00",
+                  time:
+                    ["20:00", "12:00", "16:00", "22:00", "08:00"].find(
+                      (time) => !p.doses.some((d) => d.time === time),
+                    ) ?? "",
                 },
               ],
             }))
@@ -264,7 +283,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
         </LinkButton>
         {!isNew ? (
           <>
-            <Button variant="ghost" onClick={() => setTr((p) => ({ ...p, paused: !p.paused }))}>
+            <Button variant="ghost" onClick={() => void store({ ...tr, paused: !tr.paused })}>
               {tr.paused ? t("treat.resume") : t("treat.pause")}
             </Button>
             {confirm ? (
