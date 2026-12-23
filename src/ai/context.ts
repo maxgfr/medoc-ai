@@ -76,6 +76,10 @@ export function interactionPriority(s: DocSection): number {
   return Number.POSITIVE_INFINITY;
 }
 
+/** The documents say something the interactions check can read; an indication alone does not. */
+export const hasInteractionText = (sections: DocSection[]): boolean =>
+  sections.some((s) => Number.isFinite(interactionPriority(s)) && Boolean(s.text.trim()));
+
 /** For a summary: the patient leaflet first, then the RCP's clinical part. */
 export function summaryPriority(s: DocSection): number {
   if (s.doc === "notice") return 0;

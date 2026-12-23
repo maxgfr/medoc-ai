@@ -5,7 +5,7 @@ import type { CallContext } from "../ai/call";
 import type { SourceDoc } from "../ai/context";
 import { type AnswerEnd, askStream, type Summary, summarize, type Turn } from "../ai/medical";
 import { loadLlmSettings, modelLabel, savedSettings } from "../ai/settings";
-import { aiCached, setAiCache } from "../db/db";
+import { aiCached, kept, setAiCache } from "../db/db";
 import { formatDate, type TextKey } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { Badge, Button, LinkButton, Notice, Spinner } from "./kit";
@@ -96,11 +96,19 @@ export function MedSummary({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const key = ctx
-    ? `summary:${med.country}:${med.id}:${docs.fetchedAt}:${ctx.settings.model}:${locale}`
+    ? `summary:${med.country}:${med.id}:${docs.fetchedAt || docs.updatedAt}:${ctx.settings.model}:${locale}`
     : "";
 
   useEffect(() => {
-    if (key) void aiCached<SavedSummary>(key).then((s) => s && setSummary(s));
+    if (!key) return;
+    let live = true;
+    // Another language or model: the summary on screen is not that one's.
+    void aiCached<SavedSummary>(key)
+      .catch(() => undefined)
+      .then((s) => live && setSummary(s ?? null));
+    return () => {
+      live = false;
+    };
   }, [key]);
 
   async function run() {
@@ -219,9 +227,11 @@ export function MedAsk({
 
   useEffect(() => {
     let live = true;
-    void aiCached<AskTurn[]>(chatKey).then((saved) => {
-      if (live && saved?.length) setTurns(saved);
-    });
+    void aiCached<AskTurn[]>(chatKey)
+      .then((saved) => {
+        if (live && saved?.length) setTurns(saved);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -232,8 +242,10 @@ export function MedAsk({
   /** Shows the conversation and keeps it on the device; clearing shows once it is gone from there. */
   async function keep(next: AskTurn[]) {
     if (next.length) setTurns(next);
-    await setAiCache(chatKey, next).catch(() => {});
-    if (!next.length) setTurns(next);
+    const stored = await kept(setAiCache(chatKey, next));
+    if (next.length) return;
+    if (stored) setTurns(next);
+    else setError(t("common.notStored"));
   }
 
   async function submit(e: FormEvent) {
@@ -254,8 +266,10 @@ export function MedAsk({
         (text) => setLive((l) => ({ question: q, text, reasoning: l?.reasoning ?? "" })),
         (reasoning) => setLive((l) => ({ question: q, text: l?.text ?? "", reasoning })),
       );
+      // Another tab may have asked about the same medicine meanwhile.
+      const before = (await aiCached<AskTurn[]>(chatKey).catch(() => undefined)) ?? turns;
       const next = [
-        ...turns,
+        ...before,
         {
           id: crypto.randomUUID(),
           question: q,

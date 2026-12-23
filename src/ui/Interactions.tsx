@@ -1,7 +1,7 @@
 /** The interactions between every medicine of a profile, read from their documents by the model. */
 import { useMemo, useState } from "react";
 import type { CountryId, Docs } from "../../shared/schema";
-import type { SourceDoc } from "../ai/context";
+import { hasInteractionText, type SourceDoc } from "../ai/context";
 import { interactions, type Severity } from "../ai/medical";
 import { countryModule } from "../countries/registry";
 import { medicine } from "../data/repo";
@@ -20,7 +20,11 @@ const TONE: Record<Severity, "danger" | "warn" | "info" | "neutral"> = {
   info: "info",
 };
 
-type Result = Awaited<ReturnType<typeof interactions>> & { missing: number };
+type Result = Awaited<ReturnType<typeof interactions>> & {
+  missing: number;
+  /** How many medicines had something to compare; under two, nothing was checked. */
+  read: number;
+};
 
 export function Interactions() {
   const t = useT();
@@ -60,15 +64,26 @@ export function Interactions() {
               .docs(med)
               .catch(() => null)
           : null;
-        if (d?.sections.length)
+        if (d && hasInteractionText(d.sections))
           docs.push({ key: `m${n + 1}`, medName: m.name, sections: d.sections });
         else missing++;
       }
       if (docs.length < 2) {
-        setResult({ pairs: [], notes: [], ids: new Map(), truncated: false, missing });
+        setResult({
+          pairs: [],
+          notes: [],
+          ids: new Map(),
+          truncated: false,
+          missing,
+          read: docs.length,
+        });
         return;
       }
-      setResult({ ...(await interactions({ ...ctx, t }, locale, docs)), missing });
+      setResult({
+        ...(await interactions({ ...ctx, t }, locale, docs)),
+        missing,
+        read: docs.length,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : t("ai.errUnknown"));
     } finally {
@@ -138,6 +153,8 @@ export function Interactions() {
                     ) : null}
                   </div>
                 ))
+              ) : result.read < 2 ? (
+                <Notice tone="warn">{t("inter.notChecked")}</Notice>
               ) : (
                 <Notice>{t("inter.none")}</Notice>
               )}

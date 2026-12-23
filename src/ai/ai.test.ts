@@ -7,7 +7,7 @@ import { parseExtrait } from "../../shared/countries/fr/notice";
 import type { DocSection } from "../../shared/schema";
 import { createTranslator } from "../i18n";
 import { AiError, aiError, type CallContext } from "./call";
-import { buildContext, interactionPriority, validCitations } from "./context";
+import { buildContext, hasInteractionText, interactionPriority, validCitations } from "./context";
 import { askStream, interactions, readBox, summarize } from "./medical";
 
 const settings: LlmSettings = {
@@ -274,4 +274,11 @@ describe("calls", () => {
     );
     expect(err.message).not.toContain("sk-test-123456");
   });
+});
+
+test("a document that only has an indication leaves nothing to check for interactions", () => {
+  const s = (id: string, text = "x"): DocSection => ({ id, doc: "rcp", title: id, level: 1, text });
+  expect(hasInteractionText([s("ema-indication")])).toBe(false);
+  expect(hasInteractionText([s("rcp-4.5", " ")])).toBe(false);
+  expect(hasInteractionText([s("rcp-4.5")])).toBe(true);
 });
