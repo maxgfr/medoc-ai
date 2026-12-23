@@ -35,20 +35,28 @@ export async function importFiles(country: CountryId, files: File[]): Promise<nu
 }
 
 /**
- * Fetches a country's codes, medicines and search index once, so the service
- * worker keeps them for offline scans. Throws when some could not be read: a
- * scan without a network would then fail on them.
+ * Keeps a country's codes, medicines and search index in the browser, for scans
+ * without a network. Throws when some could not be read or stored: a scan would
+ * then fail on them.
  */
 export async function prefetchCountry(
   country: CountryId,
   onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
+  try {
+    // Known before 500 files are downloaded for nothing. `caches` itself may not exist.
+    await caches.open("medoc-data");
+  } catch {
+    throw new NoOfflineStorage();
+  }
   const base = `${import.meta.env.BASE_URL}data/${country}`;
+  const about = await manifest(country);
   const shards = Array.from({ length: SHARDS }, (_, i) => i.toString(16).padStart(2, "0"));
   const urls = [
     `${base}/manifest.json`,
     `${base}/alerts.json`,
-    ...((await manifest(country))?.search === "static" ? [`${base}/search.json`] : []),
+    // Left out only when the country is known to have none.
+    ...(!about || about.search === "static" ? [`${base}/search.json`] : []),
     ...shards.flatMap((s) => [`${base}/codes/${s}.json`, `${base}/meds/${s}.json`]),
   ];
   let done = 0;
@@ -63,7 +71,8 @@ export async function prefetchCountry(
             if (!res.ok) return false;
             const copy = res.clone();
             await res.arrayBuffer();
-            return keepForOffline(url, copy);
+            await keepForOffline(url, copy);
+            return true;
           })
           .catch(() => false);
         if (!ok) failed++;
@@ -79,6 +88,9 @@ export class IncompleteDownload extends Error {
     super(`${files} files could not be downloaded`);
   }
 }
+
+/** The browser keeps nothing for this site (blocked, or a private window). */
+export class NoOfflineStorage extends Error {}
 
 /** The files given to an import lack the one named, or it holds nothing. */
 export class MissingFile extends Error {}

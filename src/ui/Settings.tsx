@@ -6,7 +6,13 @@ import type { CountryId, Manifest } from "../../shared/schema";
 import { COUNTRIES } from "../../shared/schema";
 import { llm } from "../ai/settings";
 import { countryModule } from "../countries/registry";
-import { IncompleteDownload, importFiles, MissingFile, prefetchCountry } from "../data/localImport";
+import {
+  IncompleteDownload,
+  importFiles,
+  MissingFile,
+  NoOfflineStorage,
+  prefetchCountry,
+} from "../data/localImport";
 import { isOld, manifest, sourceOf } from "../data/repo";
 import {
   exportBackup,
@@ -370,11 +376,13 @@ function CountryData({ country }: { country: CountryId }) {
         text:
           err instanceof IncompleteDownload
             ? t("settings.offlineIncomplete", { count: err.files })
-            : err instanceof MissingFile
-              ? t("settings.importMissing", { file: err.message })
-              : err instanceof Error
-                ? err.message
-                : t("common.error"),
+            : err instanceof NoOfflineStorage
+              ? t("settings.offlineNoStorage")
+              : err instanceof MissingFile
+                ? t("settings.importMissing", { file: err.message })
+                : err instanceof Error
+                  ? err.message
+                  : t("common.error"),
       });
     } finally {
       setBusy(null);

@@ -132,7 +132,9 @@ export default defineConfig({
             options: {
               cacheName: "medoc-data",
               networkTimeoutSeconds: 6,
-              expiration: { maxEntries: 2000 },
+              // One country made available offline is 513 files: room for the four, and for leaflets.
+              // Past the limit the oldest go, and a country said to be available would lose some.
+              expiration: { maxEntries: 4000 },
               cacheableResponse: { statuses: [200] },
             },
           },

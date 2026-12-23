@@ -429,6 +429,8 @@ export const fr = {
     offlineHint:
       "Télécharge les codes et l'index de recherche de ce pays, pour scanner sans réseau.",
     offlineDone: "Disponible hors ligne.",
+    offlineNoStorage:
+      "Ce navigateur ne laisse pas l'application garder des fichiers (c'est bloqué, ou la fenêtre est privée) : rien n'a été rendu disponible hors ligne.",
     offlineIncomplete: {
       one: "{count} fichier n'a pas pu être téléchargé : le scan peut échouer hors ligne. Réessayez.",
       other:

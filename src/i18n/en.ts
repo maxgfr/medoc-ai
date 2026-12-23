@@ -417,6 +417,8 @@ export const en = {
     offlineHint:
       "Downloads the codes and search index of this country, so scanning works without a network.",
     offlineDone: "Available offline.",
+    offlineNoStorage:
+      "This browser does not let the app keep files (it is blocked, or this is a private window): nothing was made available offline.",
     offlineIncomplete: {
       one: "{count} file could not be downloaded: scanning may fail offline. Try again.",
       other: "{count} files could not be downloaded: scanning may fail offline. Try again.",

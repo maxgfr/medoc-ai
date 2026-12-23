@@ -439,6 +439,16 @@ test("what a first visit reads is kept for the next one without a network", asyn
   await expect.poll(() => kept("data/fr/manifest.json")).toBe(true);
 });
 
+test("a browser that keeps no file is not told a country is available offline", async ({
+  page,
+}) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, "caches"));
+  await page.goto("./#/settings");
+  await page.getByRole("button", { name: "Rendre disponible hors ligne" }).first().click();
+  await expect(page.getByText(/rien n'a été rendu disponible hors ligne/)).toBeVisible();
+  await expect(page.getByText("Disponible hors ligne.", { exact: true })).toHaveCount(0);
+});
+
 test("a leaflet the app does not have still leads to the official one", async ({ page }) => {
   await page.route(/\/docs\/60234100/, (route) => route.fulfill({ status: 404, body: "" }));
   await page.goto("./#/med/fr/60234100");

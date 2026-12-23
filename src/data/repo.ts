@@ -36,22 +36,22 @@ class HttpError extends Error {
 }
 
 /**
- * The service worker answers from the second visit on: until then, what is read is
- * put where it will look for it (the caches of vite.config.ts). Throws when there is no room for it.
+ * Puts a file where the service worker looks for it without a network (the caches of
+ * vite.config.ts). Throws when the browser has no storage for it, or no room left.
  */
-export async function keepForOffline(url: string, res: Response): Promise<boolean> {
-  if (typeof caches === "undefined" || navigator.serviceWorker?.controller) return true;
+export async function keepForOffline(url: string, res: Response): Promise<void> {
   const daily = /\/(countries|manifest|alerts)\.json$/.test(url);
   const cache = await caches.open(daily ? "medoc-index" : "medoc-data");
   await cache.put(url, res);
-  return true;
 }
 
 async function getJson<T>(path: string): Promise<T> {
   const url = `${BASE}/${path}`;
   const res = await fetch(url, FRESH);
   if (!res.ok) throw new HttpError(path, res.status);
-  void keepForOffline(url, res.clone()).catch(() => {});
+  // The service worker answers, and keeps what it answers, from the second visit on.
+  if (typeof caches !== "undefined" && !navigator.serviceWorker?.controller)
+    void keepForOffline(url, res.clone()).catch(() => {});
   return (await res.json()) as T;
 }
 

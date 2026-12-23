@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { unitedStates } from "../countries/us";
 import { removeLocalDataset } from "../db/db";
-import { IncompleteDownload, prefetchCountry } from "./localImport";
+import { IncompleteDownload, NoOfflineStorage, prefetchCountry } from "./localImport";
 import { forget } from "./repo";
 
 const realFetch = globalThis.fetch;
@@ -14,6 +14,11 @@ beforeEach(async () => {
   await removeLocalDataset("fr");
   forget();
   asked = [];
+  // A browser that stores; what it stores is looked at in the tests below.
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: { open: async () => ({ put: async () => {} }) },
+  });
   globalThis.fetch = (async (url: string) => {
     asked.push(String(url).replace(/^.*data\//, ""));
     return answer(String(url));
@@ -21,6 +26,7 @@ beforeEach(async () => {
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
+  Reflect.deleteProperty(globalThis, "caches");
 });
 
 const manifest = (search: string) => (url: string) =>
@@ -75,6 +81,29 @@ test("on a first visit, before the service worker answers, the copies are still 
   } finally {
     Reflect.deleteProperty(globalThis, "caches");
   }
+});
+
+test("a browser that stores nothing is not told the country is available offline", async () => {
+  answer = manifest("static");
+  Reflect.deleteProperty(globalThis, "caches");
+  expect(await prefetchCountry("fr").catch((e: unknown) => e)).toBeInstanceOf(NoOfflineStorage);
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: {
+      open: async () => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    },
+  });
+  expect(await prefetchCountry("fr").catch((e: unknown) => e)).toBeInstanceOf(NoOfflineStorage);
+  expect(asked).toEqual([]);
+});
+
+test("the search file is not left out because the manifest could not be read", async () => {
+  answer = (url) =>
+    /(manifest|search)\.json$/.test(url) ? new Response("", { status: 503 }) : Response.json({});
+  const err = await prefetchCountry("fr").catch((e: unknown) => e);
+  expect((err as IncompleteDownload).files).toBe(2);
 });
 
 test("a US label carries the date of its text, not one of a check that did not happen", async () => {
