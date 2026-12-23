@@ -289,7 +289,15 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
         </LinkButton>
         {!isNew ? (
           <>
-            <Button variant="ghost" onClick={() => void store({ ...tr, paused: !tr.paused })}>
+            <Button
+              variant="ghost"
+              // Not a submit button, so the form has to be asked: a plan without a date or an hour
+              // reminds of nothing, and no backup holding it can be restored.
+              onClick={(e) => {
+                if (e.currentTarget.form?.reportValidity())
+                  void store({ ...tr, paused: !tr.paused });
+              }}
+            >
               {tr.paused ? t("treat.resume") : t("treat.pause")}
             </Button>
             {confirm ? (

@@ -191,6 +191,17 @@ describe("restoring a backup", () => {
     expect([a?.expiry, a?.notes, b?.expiry]).toEqual([undefined, "2026-02-30", "2027-02-28"]);
   });
 
+  test("a backup holding a plan an earlier version paused without a start or an hour opens", async () => {
+    const blank = {
+      ...treatment,
+      start: "",
+      doses: [{ time: "", amount: "1", unit: "x" }],
+    };
+    await importBackup({ ...backup([item("a")]), treatments: [blank] });
+    expect(await allTreatments()).toEqual([{ ...blank, start: "2026-01-01", paused: true }]);
+    expect(await allItems()).toHaveLength(1);
+  });
+
   test("a damaged file, or a write refused halfway, changes nothing", async () => {
     await putItem(item("mine"));
     const before = await exportBackup();

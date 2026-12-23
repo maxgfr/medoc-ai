@@ -322,9 +322,22 @@ function untangle(b: Backup): Backup {
     ...b,
     profiles,
     items: distinct(b.items, true).map(realExpiry),
-    treatments: distinct(b.treatments, true),
+    treatments: distinct(b.treatments, true).map(completePlan),
     // A dose recorded on a day that does not exist is on no page.
     intakes: distinct(b.intakes, false).filter((i) => isDay(i.date)),
+  };
+}
+
+/**
+ * A plan an earlier version paused with an empty start or hour: it starts the day it was
+ * created, and stays paused until someone gives the hour.
+ */
+function completePlan(t: Treatment): Treatment {
+  const created = t.createdAt.slice(0, 10);
+  return {
+    ...t,
+    start: t.start || (isDay(created) ? created : localDay(new Date())),
+    ...(t.doses.some((d) => !d.time) ? { paused: true } : {}),
   };
 }
 

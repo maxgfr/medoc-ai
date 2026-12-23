@@ -247,6 +247,19 @@ test("a code found while another country could not be read is not opened on its 
   await expect(page.getByRole("heading", { name: /Ziagen/ })).toBeVisible();
 });
 
+test("pausing checks the dates as saving does", async ({ page }) => {
+  await plan(page, "60234100", ["08:00"]);
+  await page.getByRole("link", { name: /DOLIPRANE/ }).click();
+  await page.getByLabel("Du", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Mettre en pause" }).click();
+  await expect(page.getByLabel("Du", { exact: true })).toBeFocused();
+  await expect(page).toHaveURL(/#\/treatment\//);
+  await page.getByLabel("Du", { exact: true }).fill("2026-01-01");
+  await page.getByRole("button", { name: "Mettre en pause" }).click();
+  await expect(page).toHaveURL(/#\/treatments$/);
+  await expect(page.getByText("En pause", { exact: true })).toBeVisible();
+});
+
 test("a slow answer to an earlier search does not replace the results on screen", async ({
   page,
 }) => {

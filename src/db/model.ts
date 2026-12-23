@@ -74,11 +74,15 @@ export type Intake = z.infer<typeof Intake>;
 
 const day = z.string().refine(isDay);
 
-/** A plan whose dates or hours do not exist would remind of nothing: the file is refused, whole. */
+/**
+ * A plan whose dates or hours do not exist would remind of nothing: the file is refused, whole.
+ * An empty start or hour is let through: an earlier version could save one, and the backups it
+ * made have to open. `importBackup` completes them.
+ */
 const PlannedTreatment = Treatment.extend({
-  start: day,
+  start: z.literal("").or(day),
   end: day.optional(),
-  doses: z.array(Dose.extend({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })),
+  doses: z.array(Dose.extend({ time: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/) })),
 });
 
 export const Backup = z.object({
