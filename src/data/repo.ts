@@ -198,12 +198,16 @@ async function searchIndex(country: CountryId): Promise<MiniSearch<SearchEntry> 
     const local = await localDataset(country);
     if (local) return buildIndex(local.search);
     const m = await manifest(country);
-    if (m?.search !== "static") return null;
+    if (!m) throw new Error(`${country}: the manifest could not be read`);
+    if (m.search !== "static") return null;
     return buildIndex(await getJson<SearchEntry[]>(`${country}/search.json`));
   });
 }
 
-/** Searches the static index; null when the country searches through a live API instead. */
+/**
+ * Searches the static index; null when the country searches through a live API instead.
+ * Throws when the index cannot be read: "no match" is only said of an index that was.
+ */
 export async function searchStatic(
   country: CountryId,
   query: string,
@@ -221,7 +225,8 @@ export async function searchStatic(
  * Searches several countries at once and merges their results in turns (the
  * scores of separate indexes do not compare). Countries without a static index
  * are searched through their live API only when `live` is set (a submitted
- * search), to spare the API's quota.
+ * search), to spare the API's quota. `failed` are the ones that could not be
+ * searched: the hits say nothing of their medicines.
  */
 export async function searchCountries(
   countries: CountryId[],
@@ -235,20 +240,26 @@ export async function searchCountries(
     limit?: number;
     liveSearch?: (c: CountryId, q: string) => Promise<Hit[]> | undefined;
   } = {},
-): Promise<{ hits: Hit[]; liveCountries: CountryId[] }> {
+): Promise<{ hits: Hit[]; liveCountries: CountryId[]; failed: CountryId[] }> {
   const liveCountries: CountryId[] = [];
+  const failed: CountryId[] = [];
   const lists = await Promise.all(
     countries.map(async (c) => {
-      const found = await searchStatic(c, query, limit).catch(() => []);
-      if (found) return found;
-      if (!live) return [];
-      const fromApi = await liveSearch?.(c, query)?.catch(() => []);
-      if (!fromApi) return [];
-      liveCountries.push(c);
-      return fromApi;
+      try {
+        const found = await searchStatic(c, query, limit);
+        if (found) return found;
+        if (!live) return [];
+        const fromApi = await liveSearch?.(c, query);
+        if (!fromApi) return [];
+        liveCountries.push(c);
+        return fromApi;
+      } catch {
+        failed.push(c);
+        return [];
+      }
     }),
   );
-  return { hits: interleave(lists, limit), liveCountries };
+  return { hits: interleave(lists, limit), liveCountries, failed };
 }
 
 /**

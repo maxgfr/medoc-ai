@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { removeLocalDataset } from "../db/db";
-import { alerts, forget, manifest, publishedCountries } from "./repo";
+import { alerts, forget, manifest, publishedCountries, searchCountries } from "./repo";
 
 const realFetch = globalThis.fetch;
 /** What each published file answers; one that is not there cannot be read. */
@@ -35,4 +35,30 @@ test("a manifest that failed once is asked again", async () => {
 
 test("without the list of countries, none is taken for a country without an index", async () => {
   expect(await publishedCountries()).toContain("fr");
+});
+
+test("a country whose index could not be read is not a country without a match", async () => {
+  expect(await searchCountries(["fr"], "doliprane")).toMatchObject({ hits: [], failed: ["fr"] });
+  files["fr/manifest.json"] = { search: "static" };
+  expect((await searchCountries(["fr"], "doliprane")).failed).toEqual(["fr"]);
+  files["fr/search.json"] = [{ i: "1", n: "DOLIPRANE", s: "", m: 1 }];
+  expect(await searchCountries(["fr"], "doliprane")).toMatchObject({
+    hits: [{ country: "fr", id: "1" }],
+    failed: [],
+  });
+});
+
+test("a live search that failed is said, next to what the others found", async () => {
+  files["fr/manifest.json"] = { search: "static" };
+  files["fr/search.json"] = [{ i: "1", n: "DOLIPRANE", s: "", m: 1 }];
+  files["us/manifest.json"] = { search: "live" };
+  const res = await searchCountries(["fr", "us"], "doliprane", {
+    live: true,
+    liveSearch: async () => {
+      throw new Error("openFDA: HTTP 503");
+    },
+  });
+  expect(res).toMatchObject({ hits: [{ id: "1" }], liveCountries: [], failed: ["us"] });
+  // Before the search is submitted, that country was not asked: nothing failed.
+  expect((await searchCountries(["fr", "us"], "doliprane")).failed).toEqual([]);
 });

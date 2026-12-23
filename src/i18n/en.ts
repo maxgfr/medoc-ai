@@ -94,6 +94,8 @@ export const en = {
     title: "Search",
     placeholder: "Medicine or substance",
     empty: "No medicine matches.",
+    failed:
+      "Not searched: {countries}. The medicine may exist there without being listed here. Check your connection and try again.",
     notMarketed: "Not marketed",
     live: "Includes results searched live on openFDA",
     liveHint: "Press Enter to also search {countries}",

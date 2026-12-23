@@ -20,6 +20,7 @@ export function Search({ q: initial = "" }: { q?: string }) {
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [liveCountries, setLiveCountries] = useState<CountryId[]>([]);
   const [waitingLive, setWaitingLive] = useState<CountryId[]>([]);
+  const [failed, setFailed] = useState<CountryId[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
@@ -55,6 +56,7 @@ export function Search({ q: initial = "" }: { q?: string }) {
       if (mine !== latest.current) return;
       setHits(res.hits);
       setLiveCountries(res.liveCountries);
+      setFailed(res.failed);
       setWaitingLive(live);
     } catch {
       if (mine === latest.current) setError(true);
@@ -128,6 +130,14 @@ export function Search({ q: initial = "" }: { q?: string }) {
           {liveCountries.length ? (
             <p className="text-xs text-stone-500">{t("search.live")}</p>
           ) : null}
+          {failed.length ? (
+            <Notice tone="warn">
+              {t("search.failed", { countries: failed.map((c) => t(`country.${c}`)).join(", ") })}{" "}
+              <button type="button" className="underline" onClick={() => void run(q, scope, true)}>
+                {t("common.retry")}
+              </button>
+            </Notice>
+          ) : null}
           {hits.length ? (
             <ul className="card divide-y divide-stone-100 p-0 dark:divide-stone-800">
               {hits.map((h) => (
@@ -158,7 +168,7 @@ export function Search({ q: initial = "" }: { q?: string }) {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : failed.length ? null : (
             <Empty icon="search" title={t("search.empty")} />
           )}
         </>

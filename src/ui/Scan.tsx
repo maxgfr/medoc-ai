@@ -274,8 +274,16 @@ export function Scan() {
       // A model can misread a digit: what it read only makes a list, and the person picks.
       const scan = scanInfoFromReading(read);
       const codes = read.codes.map((c) => parseCode(c)).filter(isMedicineCode);
+      const unread = new Set<CountryId>();
+      const missed = (list: CountryId[]) => {
+        for (const c of list) unread.add(c);
+      };
       const byCode = codes.length
-        ? await resolveCodes(codes, scope, available).catch((): Resolved[] => [])
+        ? await resolveCodes(codes, scope, available, missed).catch((err: unknown): Resolved[] => {
+            if (!(err instanceof Unreachable)) throw err;
+            missed(err.countries);
+            return [];
+          })
         : [];
       const countries = inScope(scope, available);
       const search = (q: string) =>
@@ -283,17 +291,29 @@ export function Scan() {
           live: true,
           limit: 8,
           liveSearch: (c, text) => countryModule(c).liveSearch?.(text),
-        }).then((r) => r.hits);
+        }).then((r) => {
+          missed(r.failed);
+          return r.hits;
+        });
       const query = [read.name, read.strength].filter(Boolean).join(" ");
       let hits = query ? await search(query) : [];
       if (!hits.length && read.name) hits = await search(read.name);
       if (!here.current) return;
-      setCandidates([
+      const found = [
         ...byCode.map((r) => candidateOf(r, { ...scan, code: r.key, ai: true })),
         ...hits
           .filter((h) => !byCode.some((r) => r.country === h.country && r.med.id === h.id))
           .map((h) => ({ ...h, ...(scan ? { scan } : {}) })),
-      ]);
+      ];
+      if (unread.size)
+        setMessage({
+          tone: "warn",
+          text: t("search.failed", {
+            countries: [...unread].map((c) => t(`country.${c}`)).join(", "),
+          }),
+        });
+      // "Nothing matches" is only said when every index was read.
+      setCandidates(found.length || !unread.size ? found : null);
     } catch (err) {
       setMessage({ tone: "error", text: err instanceof Error ? err.message : t("common.error") });
     } finally {

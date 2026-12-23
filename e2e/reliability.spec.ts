@@ -439,6 +439,21 @@ test("what a first visit reads is kept for the next one without a network", asyn
   await expect.poll(() => kept("data/fr/manifest.json")).toBe(true);
 });
 
+test("a search whose index cannot be read does not say that nothing matches", async ({ page }) => {
+  let down = true;
+  await page.route(/\/data\/fr\/search\.json/, (route) =>
+    down ? route.abort() : route.fallback(),
+  );
+  await page.goto("./#/search");
+  await page.getByRole("searchbox").fill("doliprane");
+  await expect(page.getByText(/^Recherche impossible : France/)).toBeVisible();
+  await expect(page.getByText("Aucun médicament ne correspond.")).toHaveCount(0);
+  down = false;
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.getByRole("link", { name: /DOLIPRANE 1000 mg/ })).toBeVisible();
+  await expect(page.getByText(/^Recherche impossible/)).toHaveCount(0);
+});
+
 test("a browser that keeps no file is not told a country is available offline", async ({
   page,
 }) => {

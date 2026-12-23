@@ -100,6 +100,8 @@ export const fr = {
     title: "Recherche",
     placeholder: "Médicament ou substance",
     empty: "Aucun médicament ne correspond.",
+    failed:
+      "Recherche impossible : {countries}. Le médicament peut y exister sans être listé ici. Vérifiez votre connexion et réessayez.",
     notMarketed: "Non commercialisé",
     live: "Inclut des résultats cherchés en direct sur openFDA",
     liveHint: "Appuyez sur Entrée pour chercher aussi : {countries}",
