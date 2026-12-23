@@ -125,6 +125,23 @@ describe("the medicines a code may be", () => {
     expect(await names(["1234567890", "3400935955838"])).toEqual(["fr A"]);
   });
 
+  test("two boxes of one medicine are two, each with its own lot and expiry", async () => {
+    index = { fr: { "3400935955838": "A" }, de: {}, us: {} };
+    const boxes = [
+      "3400935955838",
+      "(01)03400935955838(17)270400(10)LOT42",
+      "(01)03400935955838(17)261200(10)LOT7",
+    ];
+    const found = await resolveCodes(boxes.map(code), "all", ["fr"]);
+    expect(found.map((r) => [r.med.id, r.code.lot, r.code.expiry])).toEqual([
+      ["A", "LOT42", "2027-04-30"],
+      ["A", "LOT7", "2026-12-31"],
+    ]);
+    // Same lot, same expiry: the serial numbers tell the boxes apart.
+    const twins = ["1", "2"].map((n) => code(`(01)03400935955838(17)270400(10)LOT42(21)SN${n}`));
+    expect(await resolveCodes(twins, "all", ["fr"])).toHaveLength(2);
+  });
+
   test("a medicine found while another country could not be read is not the only one possible", async () => {
     index = { fr: { "0240365": "A", "3400935955838": "A" }, de: { "00240365": "B" }, us: {} };
     offline = ["de"];

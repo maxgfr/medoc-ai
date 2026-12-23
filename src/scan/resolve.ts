@@ -94,6 +94,15 @@ export async function resolveCode(
 const named = (c: ParsedCode) => Boolean(c.gtin || c.pzn);
 const details = (c: ParsedCode) => [c.lot, c.expiry, c.serial].filter(Boolean).length;
 
+/** Two codes of one box: the same pack, and no lot, expiry or serial number that says otherwise. */
+const sameBox = (a: Resolved, b: Resolved): boolean =>
+  a.country === b.country &&
+  a.med.id === b.med.id &&
+  a.key === b.key &&
+  (["lot", "expiry", "serial"] as const).every(
+    (k) => !a.code[k] || !b.code[k] || a.code[k] === b.code[k],
+  );
+
 /** Whether a code can be looked up at all. */
 export const isMedicineCode = (c: ParsedCode | null): c is ParsedCode =>
   Boolean(c && (named(c) || c.digits));
@@ -101,8 +110,9 @@ export const isMedicineCode = (c: ParsedCode | null): c is ParsedCode =>
 /**
  * Every medicine of the codes in one picture. A box often has two codes (a
  * barcode and a DataMatrix): one medicine then, with the lot and expiry of the
- * code that has them. Two boxes give two medicines. Bare digits next to a real
- * pack code are something else printed there, and are left out.
+ * code that has them. Two boxes give two results, of one medicine too when their
+ * lots, expiries or serial numbers differ. Bare digits next to a real pack code are
+ * something else printed there, and are left out.
  */
 export async function resolveCodes(
   codes: ParsedCode[],
@@ -120,7 +130,7 @@ export async function resolveCodes(
   for (const code of (sure.length ? sure : codes).toSorted((a, b) => details(b) - details(a))) {
     try {
       for (const r of await resolveCode(code, scope, available, missed))
-        if (!out.some((x) => x.country === r.country && x.med.id === r.med.id)) out.push(r);
+        if (!out.some((x) => sameBox(x, r))) out.push(r);
     } catch (err) {
       failure = err;
       if (err instanceof Unreachable) missed(err.countries);

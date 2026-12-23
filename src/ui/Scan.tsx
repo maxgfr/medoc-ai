@@ -378,7 +378,14 @@ export function Scan() {
           <h2 className="label">{t("scan.candidates")}</h2>
           {candidates.map((h) => (
             <a
-              key={`${h.country}:${h.id}`}
+              key={[
+                h.country,
+                h.id,
+                h.scan?.code,
+                h.scan?.lot,
+                h.scan?.expiry,
+                h.scan?.serial,
+              ].join()}
               href={href({
                 name: "med",
                 country: h.country,
@@ -391,6 +398,20 @@ export function Scan() {
                 {countryModule(h.country).flag} {h.name}
               </span>
               {h.holder ? <span className="block text-xs text-stone-500">{h.holder}</span> : null}
+              {/* Two boxes of one medicine differ only by this. */}
+              {h.scan?.lot || h.scan?.expiry || h.scan?.serial ? (
+                <span className="block text-xs text-stone-500">
+                  {[
+                    h.scan.lot ? t("scan.lot", { lot: h.scan.lot }) : "",
+                    h.scan.expiry
+                      ? t("scan.expires", { date: formatDate(locale, h.scan.expiry) })
+                      : "",
+                    h.scan.serial ? `${t("cabinet.serial")} ${h.scan.serial}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : null}
             </a>
           ))}
         </section>
