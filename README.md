@@ -8,14 +8,14 @@ Scan a medicine box, read its official leaflet, keep your medicine cabinet and t
 
 ## What it does
 
-- **Scan**: the camera reads the GS1 DataMatrix on the box (pack code, expiry, lot and serial number), the German IFA DataMatrix (PZN, lot, expiry, serial), or an EAN/UPC/PZN barcode. You can also type a code. A box is looked up in every country. With a photo, the app looks for a code first; if there is none, your model reads the box and you pick the medicine among the matches.
+- **Scan**: the camera reads the GS1 DataMatrix on the box (pack code, expiry, lot and serial number), the German IFA DataMatrix (PZN, lot, expiry, serial), or an EAN/UPC/PZN barcode. You can also type a code. A box is looked up in every country. When a code can be several medicines, or a picture shows two boxes, you pick. With a photo, the app looks for a code first; if there is none, your model reads the box and you pick the medicine among the matches.
 - **Search**: in every country at once by default, or in one country (picked on the search page or in Settings).
 - **Medicine page**: active substances, packs with price and reimbursement, prescription conditions, HAS assessment, generic group, shortages and ANSM safety information, and the official documents (leaflet, SmPC, EPAR, DailyMed…).
 - **Leaflet in the app**: the leaflet and SmPC text, split into sections. France uses text scraped by the Action; the US uses openFDA labels fetched live.
 - **Cabinet**: each box with its lot and expiry date, read from the DataMatrix, and its quantity. Filters show expired boxes, boxes expiring within 30 days, boxes with an alert, and used-up boxes.
-- **Treatments**: doses, days and dates, a _Today_ screen to record each dose, and adherence. Reminders come as notifications while the app is open, plus an **`.ics` export with alarms**: a serverless web app cannot ring when it is closed, but your phone's calendar can.
+- **Treatments**: doses, days and dates, a _Today_ screen to record each dose, and adherence. Reminders come as notifications while the app is open (one per dose, over midnight and the change of hour), plus an **`.ics` export with alarms**: a serverless web app cannot ring when it is closed, but your phone's calendar can.
 - **Alerts**: shortages, supply tensions, discontinuations and safety information that concern your boxes and treatments, plus expiry alerts.
-- **Family profiles**: each person has their own cabinet and treatments, all on one device. You can back everything up and restore it as JSON.
+- **Family profiles**: each person has their own cabinet and treatments, all on one device. You can back everything up and restore it as JSON; a restore can be undone.
 - **AI (BYOK, through [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect))**: a plain-language summary of the leaflet, questions answered from the leaflet and the SmPC, and the interactions between a person's medicines (SmPC sections 4.3 and 4.5).
   - Answers to questions stream in Markdown and can be stopped.
   - Every answer cites the sections it relies on; a citation opens that section of the leaflet, and a citation of a section the model was not given is dropped.
@@ -38,7 +38,7 @@ The **GitHub Action** (`.github/workflows/pages.yml`) builds the index twice a d
 ### Keeping the data current
 
 - **Every source is downloaded again on every run**, twice a day. French leaflets are re-read from the BDPM every 2 days for marketed medicines and every 7 days for the others. Leaflets of withdrawn specialties are deleted. US labels are always read live.
-- **A broken source never replaces good data.** If a download fails, or a new index loses more than 15% of its medicines (a truncated file), the previous index stays published and is marked stale. The run then fails, so GitHub sends a notification. The app shows the date of each index, and a banner when one is stale or more than two days old.
+- **A broken source never replaces good data.** If a download fails, or a new index loses more than 15% of its medicines (a truncated file), the previous index stays published and is marked stale. The run then fails, so GitHub sends a notification. The app shows the date of each index, and a banner when one is more than 26 hours old (two missed updates).
 - **Nothing is published without an audit.** `bun run audit` (`indexer/audit.ts`) checks every file before deployment. It verifies:
   - every record against its schema, in the shard it belongs to;
   - unique ids;
