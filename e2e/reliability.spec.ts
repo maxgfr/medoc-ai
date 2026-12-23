@@ -320,6 +320,30 @@ test("a slow answer to an earlier search does not replace the results on screen"
   await expect(page.getByRole("link", { name: /Advil/ })).toHaveCount(0);
 });
 
+test("Enter pressed right after typing keeps what the live search found", async ({ page }) => {
+  await page.route(/api\.fda\.gov\/drug\/ndc/, (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        results: [
+          {
+            product_ndc: "1-1",
+            product_type: "HUMAN OTC DRUG",
+            brand_name: "Advil",
+            packaging: [],
+          },
+        ],
+      }),
+    }),
+  );
+  await page.goto("./#/search");
+  await page.getByRole("searchbox").fill("advil");
+  await page.getByRole("searchbox").press("Enter");
+  // The search made while typing would come after the one asked for.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("link", { name: /Advil/ })).toBeVisible();
+});
+
 test("a box read by the AI on a photo is a choice, marked as read by the AI", async ({ page }) => {
   await fakeModel(page, {
     json: {

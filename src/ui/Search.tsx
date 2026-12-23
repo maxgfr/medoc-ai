@@ -33,8 +33,11 @@ export function Search({ q: initial = "" }: { q?: string }) {
 
   /** The latest search: a slower answer to an earlier one must not replace its results. */
   const latest = useRef(0);
+  /** The search waiting for the typing to stop: one asked for meanwhile goes in its place. */
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   async function run(query: string, s: Scope, submitted: boolean) {
+    clearTimeout(typing.current);
     const mine = ++latest.current;
     if (query.trim().length < 2) {
       setLoading(false);
@@ -67,8 +70,8 @@ export function Search({ q: initial = "" }: { q?: string }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: searches again when the text or the scope changes.
   useEffect(() => {
-    const id = setTimeout(() => void run(q, scope, q === initial && Boolean(initial)), 180);
-    return () => clearTimeout(id);
+    typing.current = setTimeout(() => void run(q, scope, q === initial && Boolean(initial)), 180);
+    return () => clearTimeout(typing.current);
   }, [q, scope, available]);
 
   function submit(e: FormEvent) {
