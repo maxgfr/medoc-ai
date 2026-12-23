@@ -1,5 +1,5 @@
 /**
- * bun run verify-live --base https://maxgfr.github.io/medoc-ai/ [--dist dist]
+ * bun run verify-live --base https://medoc-ai.maxgfr.fr/ [--dist dist]
  *
  * After a deployment, reads the site as visitors get it: the app version is
  * the build just deployed, every country's manifest is the index just built,
@@ -24,7 +24,7 @@ import { sleep } from "./io";
 
 const { values } = parseArgs({
   options: {
-    base: { type: "string", default: "https://maxgfr.github.io/medoc-ai/" },
+    base: { type: "string", default: "https://medoc-ai.maxgfr.fr/" },
     dist: { type: "string", default: "dist" },
     "max-wait": { type: "string", default: "300" },
   },

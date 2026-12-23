@@ -3,7 +3,7 @@ import { createTranslator, detectLocale, intlTag, type Locale, type Translate } 
 
 const STORAGE_KEY = "medoc-ai:locale";
 
-// One localStorage for every page of maxgfr.github.io: it can be full or blocked.
+// The browser's storage for this site can be full or blocked.
 function readLocale(): string | null {
   try {
     return localStorage.getItem(STORAGE_KEY);

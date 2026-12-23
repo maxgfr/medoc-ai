@@ -13,6 +13,7 @@
       "!playwright-report",
       "!public/models.json",
       "!public/data",
+      "!public/move.html",
       "!.cache",
       "!shared/countries/fr/fixtures",
       "!shared/countries/us/fixtures/*.json"

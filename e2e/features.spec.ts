@@ -128,9 +128,7 @@ test("the BDPM files imported in the browser become this device's index, until t
   await expect(page.getByText("Index importé sur cet appareil")).toHaveCount(0);
 });
 
-test("a full storage (every maxgfr.github.io page shares it): the app starts and says what is not saved", async ({
-  page,
-}) => {
+test("a full storage: the app starts and says what is not saved", async ({ page }) => {
   await page.addInitScript(() => {
     const full = () => {
       throw new DOMException("The quota has been exceeded.", "QuotaExceededError");

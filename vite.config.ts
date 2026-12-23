@@ -1,5 +1,5 @@
 /**
- * Relative paths (the site lives under /medoc-ai/), the service worker that
+ * Relative paths (a copy may live under a folder), the service worker that
  * makes it an offline PWA, and a CSP injected into the built page.
  *
  * The CSP lets the page call any https API (your AI provider, models.dev,
@@ -101,6 +101,7 @@ export default defineConfig({
         short_name: "Medoc",
         description: DESCRIPTION,
         lang: "fr",
+        id: "/",
         start_url: "./",
         scope: "./",
         display: "standalone",
@@ -114,9 +115,11 @@ export default defineConfig({
       workbox: {
         // The app shell and the scanner's wasm; medicine data is cached as it is read.
         globPatterns: ["**/*.{js,css,html,svg,wasm,json}"],
-        globIgnores: ["data/**", "models.json", "version.json"],
+        // move.html copies the data of the former address: it always comes from the network.
+        globIgnores: ["data/**", "models.json", "version.json", "move.html"],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: "index.html",
+        navigateFallbackDenylist: [/\/move\.html/],
         runtimeCaching: [
           {
             // What changes every day: fresh when online, the last copy offline.

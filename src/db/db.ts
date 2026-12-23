@@ -38,8 +38,8 @@ interface MedocDB extends DBSchema {
 let dbp: Promise<IDBPDatabase<MedocDB>> | null = null;
 
 /**
- * Whether a write was kept. Every page of maxgfr.github.io shares this origin's storage
- * quota: once it is used up (or the browser blocks site data), IndexedDB refuses writes.
+ * Whether a write was kept. An origin has a storage quota: once it is used up (or the browser
+ * blocks site data), IndexedDB refuses writes.
  */
 export async function kept(write: Promise<unknown>): Promise<boolean> {
   try {

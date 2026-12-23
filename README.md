@@ -2,7 +2,7 @@
 
 Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, and ask an AI about them. It is a PWA that runs in your browser and works offline. You bring your own model. Your cabinet, treatments and history are stored in your browser; what you ask the AI goes to the provider you choose ([what leaves your device](#what-leaves-your-device)).
 
-**→ [maxgfr.github.io/medoc-ai](https://maxgfr.github.io/medoc-ai/)** · French and English · successor of [medoc](https://github.com/maxgfr/medoc)
+**→ [medoc-ai.maxgfr.fr](https://medoc-ai.maxgfr.fr/)** · French and English · successor of [medoc](https://github.com/maxgfr/medoc)
 
 > Not a medical device. The information comes from public databases and may be incomplete or out of date. AI answers can be wrong. Ask your doctor or pharmacist.
 
