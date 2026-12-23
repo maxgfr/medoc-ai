@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { parseCode } from "../../shared/codes/gs1";
-import type { Manifest } from "../../shared/schema";
-import { interleave, isOld } from "../data/repo";
-import { countryOrder, owners } from "./resolve";
+import "fake-indexeddb/auto";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { type ParsedCode, parseCode } from "../../shared/codes/gs1";
+import { type CountryId, type Manifest, type Medicine, shardOf } from "../../shared/schema";
+import { codeToId, forget, interleave, isOld, rank } from "../data/repo";
+import { countryOrder, owners, printedExpiry, resolveCodes, Unreachable } from "./resolve";
 
 const all = ["fr", "de", "us", "uk"] as const;
 
@@ -55,4 +56,106 @@ describe("index age", () => {
       isOld({ ...m("2026-10-28T12:25:51Z"), stale: "The operation timed out." } as Manifest, now),
     ).toBe(false);
   });
+});
+
+const code = (raw: string): ParsedCode => {
+  const c = parseCode(raw);
+  if (!c) throw new Error(raw);
+  return c;
+};
+
+describe("the medicines a code may be", () => {
+  /** country → pack key → medicine id; what the published index would answer. */
+  let index: Partial<Record<CountryId, Record<string, string>>> = {};
+  let offline: CountryId[] = [];
+  const realFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    forget();
+    index = {};
+    offline = [];
+    globalThis.fetch = (async (input: string) => {
+      const m = /data\/([a-z]{2})\/(codes|meds)\/([0-9a-f]{2})\.json$/.exec(String(input));
+      if (!m) throw new TypeError("Failed to fetch");
+      const country = m[1] as CountryId;
+      if (offline.includes(country)) throw new TypeError("Failed to fetch");
+      const codes = index[country] ?? {};
+      const body: Record<string, unknown> = {};
+      for (const [key, id] of Object.entries(codes)) {
+        if (m[2] === "codes" && shardOf(key) === m[3]) body[key] = id;
+        if (m[2] === "meds" && shardOf(id) === m[3])
+          body[id] = { id, country, name: `${country} ${id}` } as Medicine;
+      }
+      return Response.json(body);
+    }) as unknown as typeof fetch;
+  });
+  afterAll(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  const names = async (raws: string[], available: CountryId[] = ["fr", "de", "us"]) =>
+    (await resolveCodes(raws.map(code), "all", available)).map((r) => r.med.name);
+
+  test("seven digits that are a French CIP7 and a German PZN are both offered, never one of them alone", async () => {
+    index = { fr: { "0240365": "A" }, de: { "00240365": "B" }, us: {} };
+    expect(await names(["0240365"])).toEqual(["fr A", "de B"]);
+  });
+
+  test("an 11-digit US number that fits two packages offers both", async () => {
+    // 0 1234 050601 and 01234 0 50601: the padding zero may be the first or the sixth digit.
+    index.us = { "1234050601": "X", "0123450601": "Y" };
+    expect(await names(["01234050601"])).toEqual(["us X", "us Y"]);
+  });
+
+  test("a code that names its country is one medicine", async () => {
+    index = { fr: { "3400935955838": "A" }, de: {}, us: {} };
+    expect(await names(["3400935955838"])).toEqual(["fr A"]);
+  });
+
+  test("two codes of one box are one medicine, with the lot; two boxes are two", async () => {
+    index = { fr: { "3400935955838": "A", "3400956369553": "B" }, de: {}, us: {} };
+    const box = ["3400935955838", "(01)03400935955838(17)270400(10)LOT42"];
+    const found = await resolveCodes(box.map(code), "all", ["fr"]);
+    expect(found.map((r) => [r.med.id, r.code.lot, r.code.expiry])).toEqual([
+      ["A", "LOT42", "2027-04-30"],
+    ]);
+    expect(await names(["3400935955838", "3400956369553"])).toEqual(["fr A", "fr B"]);
+    // Other digits printed next to the pack code are not a medicine of their own.
+    index.us = { "1234567890": "X" };
+    expect(await names(["1234567890", "3400935955838"])).toEqual(["fr A"]);
+  });
+
+  test("an index that cannot be read is not a code that does not exist", async () => {
+    index = { fr: {}, de: {}, us: {} };
+    expect(await names(["3400935955838"])).toEqual([]);
+    forget();
+    offline = ["fr"];
+    const err = await names(["3400935955838"]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Unreachable);
+    expect((err as Unreachable).countries).toEqual(["fr"]);
+    // What the shard holds, and not what every object has.
+    offline = [];
+    expect(await codeToId("fr", "constructor")).toBeUndefined();
+  });
+});
+
+test("an expiry printed as a month lasts until its last day", () => {
+  expect(printedExpiry("2027-04")).toBe("2027-04-30");
+  expect(printedExpiry("2028-02")).toBe("2028-02-29");
+  expect(printedExpiry("2027-04-15")).toBe("2027-04-15");
+  for (const bad of ["2027-13", "2027-02-31", "04/2027", ""])
+    expect(printedExpiry(bad)).toBeUndefined();
+});
+
+test("a withdrawn medicine's exact name comes before a marketed one that only looks like it", () => {
+  const list = [
+    { i: "alike", m: 1 as const, score: 9 },
+    { i: "exact", m: 0 as const, score: 20 },
+    { i: "same, sold", m: 1 as const, score: 20 },
+  ];
+  expect(rank(list).map((x) => x.i)).toEqual(["same, sold", "exact", "alike"]);
+});
+
+test("an index without a readable date is not taken for a current one", () => {
+  expect(isOld({ generatedAt: "" } as Manifest)).toBe(true);
 });

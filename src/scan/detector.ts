@@ -25,8 +25,8 @@ export function getDetector(): BarcodeDetector {
   return detector;
 }
 
-/** The first code found in an image (a photo of a box), or null. */
-export async function detectIn(source: ImageBitmapSource): Promise<string | null> {
+/** Every code found in an image: a box can have two, and a photo can show two boxes. */
+export async function detectIn(source: ImageBitmapSource): Promise<string[]> {
   const codes = await getDetector().detect(source);
-  return codes[0]?.rawValue ?? null;
+  return codes.map((c) => c.rawValue).filter(Boolean);
 }

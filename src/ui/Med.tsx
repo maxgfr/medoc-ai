@@ -92,9 +92,10 @@ function MedView({ med, scan }: { med: Medicine; scan?: ScanInfo }) {
     setTab("leaflet");
     setTimeout(
       () =>
-        document
-          .getElementById(`sec-${sectionId}`)
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        document.getElementById(`sec-${sectionId}`)?.scrollIntoView({
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          block: "start",
+        }),
       50,
     );
   };
@@ -130,7 +131,7 @@ function MedView({ med, scan }: { med: Medicine; scan?: ScanInfo }) {
 
       {scan && (scan.lot || scan.expiry || scan.serial) ? (
         <div className="card grid gap-1 text-sm">
-          <span className="label">{t("cabinet.scanned")}</span>
+          <span className="label">{t(scan.ai ? "scan.readByAi" : "cabinet.scanned")}</span>
           <span>
             {[
               scan.lot ? t("scan.lot", { lot: scan.lot }) : "",
@@ -197,9 +198,15 @@ function MedView({ med, scan }: { med: Medicine; scan?: ScanInfo }) {
           <Spinner /> {t("med.docsLoading")}
         </p>
       ) : docs.status === "error" ? (
-        <Notice tone="error">{t("med.docsError")}</Notice>
+        <>
+          <Notice tone="error">{t("med.docsError")}</Notice>
+          <OfficialLinks med={med} />
+        </>
       ) : !docs.value?.sections.length ? (
-        <Notice>{t("med.noDocs")}</Notice>
+        <>
+          <Notice>{t("med.noDocs")}</Notice>
+          <OfficialLinks med={med} />
+        </>
       ) : null}
       {docs.status === "ready" && docs.value?.sections.length ? (
         // All three stay mounted, only hidden: a conversation or an answer being written survives a tab change.
@@ -378,19 +385,25 @@ function Info({ med, alerts }: { med: Medicine; alerts: Alert[] }) {
         </section>
       ) : null}
 
-      {med.links.length ? (
-        <section className="grid gap-2">
-          <h2 className="font-semibold">{t("med.links")}</h2>
-          <ul className="card grid gap-2 text-sm">
-            {med.links.map((l) => (
-              <li key={l.url} className="flex items-center gap-2">
-                <Icon name="doc" className="size-4 text-stone-400" />
-                <ExternalLink href={l.url}>{t(LINK_LABELS[l.kind])}</ExternalLink>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <OfficialLinks med={med} />
     </div>
+  );
+}
+
+function OfficialLinks({ med }: { med: Medicine }) {
+  const t = useT();
+  if (!med.links.length) return null;
+  return (
+    <section className="grid gap-2">
+      <h2 className="font-semibold">{t("med.links")}</h2>
+      <ul className="card grid gap-2 text-sm">
+        {med.links.map((l) => (
+          <li key={l.url} className="flex items-center gap-2">
+            <Icon name="doc" className="size-4 text-stone-400" />
+            <ExternalLink href={l.url}>{t(LINK_LABELS[l.kind])}</ExternalLink>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

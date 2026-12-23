@@ -14,8 +14,14 @@ import { countryModule, inScope } from "../countries/registry";
 import { type Hit, searchCountries } from "../data/repo";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
-import { detectIn, getDetector } from "../scan/detector";
-import { resolveCode } from "../scan/resolve";
+import { detectIn } from "../scan/detector";
+import {
+  isMedicineCode,
+  printedExpiry,
+  type Resolved,
+  resolveCodes,
+  Unreachable,
+} from "../scan/resolve";
 import { Button, ExternalLink, Field, Icon, Notice, PageTitle, Spinner } from "./kit";
 import { go, href, type ScanInfo } from "./router";
 import { useApp } from "./state";
@@ -31,6 +37,19 @@ function infoOf(code: ParsedCode, key?: string): ScanInfo {
     ...(code.serial ? { serial: code.serial } : {}),
   };
 }
+
+/** A medicine to pick, with what was read on the box. */
+interface Candidate extends Pick<Hit, "country" | "id" | "name" | "holder"> {
+  scan?: ScanInfo;
+}
+
+const candidateOf = (r: Resolved, scan: ScanInfo | undefined): Candidate => ({
+  country: r.country,
+  id: r.med.id,
+  name: r.med.name,
+  ...(r.med.holder ? { holder: r.med.holder } : {}),
+  ...(scan ? { scan } : {}),
+});
 
 export function Scan() {
   const t = useT();
@@ -49,8 +68,16 @@ export function Scan() {
   } | null>(null);
   const [manual, setManual] = useState("");
   const [reading, setReading] = useState<BoxReading | null>(null);
-  const [candidates, setCandidates] = useState<Hit[] | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const handled = useRef(false);
+  /** False once the page is left: a slow answer must not pull the person back. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const stop = useCallback(() => {
     for (const track of stream.current?.getTracks() ?? []) track.stop();
@@ -58,29 +85,38 @@ export function Scan() {
   }, []);
 
   const lookup = useCallback(
-    async (raw: string) => {
-      const code = parseCode(raw);
-      if (!code || (!code.gtin && !code.digits && !code.pzn)) {
+    async (raws: string[]) => {
+      const codes = raws.map((raw) => parseCode(raw)).filter(isMedicineCode);
+      const code = codes[0];
+      setCandidates(null);
+      setReading(null);
+      if (!code) {
         setMessage({ tone: "warn", text: t("scan.notMedicine") });
         handled.current = false;
         return;
       }
       setBusy(
         t("scan.looking", {
-          code: code.pzn ? `PZN ${code.pzn}` : (code.gtin ?? code.digits ?? raw),
+          code: code.pzn ? `PZN ${code.pzn}` : (code.gtin ?? code.digits ?? ""),
         }),
       );
       setMessage(null);
       try {
-        const found = await resolveCode(code, scope, available);
-        if (found) {
+        const found = await resolveCodes(codes, scope, available);
+        if (!here.current) return;
+        const only = found[0];
+        if (only && found.length === 1) {
           stop();
           go({
             name: "med",
-            country: found.country,
-            id: found.med.id,
-            scan: infoOf(code, found.key),
+            country: only.country,
+            id: only.med.id,
+            scan: infoOf(only.code, only.key),
           });
+          return;
+        }
+        if (only) {
+          setCandidates(found.map((r) => candidateOf(r, infoOf(r.code, r.key))));
           return;
         }
         const pzn = germany.keysFor(code)[0];
@@ -94,8 +130,17 @@ export function Scan() {
                 }),
               },
         );
-      } catch {
-        setMessage({ tone: "error", text: t("common.error") });
+      } catch (err) {
+        setMessage(
+          err instanceof Unreachable
+            ? {
+                tone: "error",
+                text: t("scan.unreachable", {
+                  countries: err.countries.map((c) => t(`country.${c}`)).join(", "),
+                }),
+              }
+            : { tone: "error", text: t("common.error") },
+        );
       } finally {
         setBusy(null);
         handled.current = false;
@@ -107,6 +152,8 @@ export function Scan() {
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = "";
+    let empty = 0;
     void (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
         setCamera("none");
@@ -134,17 +181,21 @@ export function Scan() {
         const track = s.getVideoTracks()[0];
         const caps = track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean };
         if (caps?.torch) setTorch(false);
-        const detector = getDetector();
         const tick = async () => {
           if (!live) return;
           if (!handled.current && v.readyState >= 2) {
             try {
-              const codes = await detector.detect(v);
-              const raw = codes[0]?.rawValue;
-              if (raw && !handled.current) {
+              const raws = await detectIn(v);
+              const seen = raws.join("\n");
+              // Out of view for two seconds: shown again, the box is looked up again.
+              empty = seen ? 0 : empty + 1;
+              if (empty > 8) last = "";
+              // The same box still in view: its answer is already on screen.
+              if (seen && seen !== last && !handled.current) {
+                last = seen;
                 handled.current = true;
                 navigator.vibrate?.(60);
-                await lookup(raw);
+                await lookup(raws);
               }
             } catch {}
           }
@@ -176,10 +227,12 @@ export function Scan() {
 
   function submitManual(e: FormEvent) {
     e.preventDefault();
-    if (manual.trim()) void lookup(manual.trim());
+    if (manual.trim()) void lookup([manual.trim()]);
   }
 
   async function photo(file: File) {
+    // The camera waits: the photo is what is being looked up.
+    handled.current = true;
     setMessage(null);
     setCandidates(null);
     setReading(null);
@@ -187,11 +240,11 @@ export function Scan() {
     try {
       // A code in the photo first: no model needed.
       const bitmap = await createImageBitmap(file);
-      const raw = await detectIn(bitmap).catch(() => null);
+      const raws = await detectIn(bitmap).catch(() => []);
       bitmap.close();
-      if (raw) {
+      if (raws.length) {
         setBusy(null);
-        await lookup(raw);
+        await lookup(raws);
         return;
       }
       await loadLlmSettings();
@@ -203,26 +256,12 @@ export function Scan() {
       const prepared = await preparePhoto(file);
       const read = await readBox({ settings, t }, prepared.model);
       setReading(read);
-      for (const c of read.codes) {
-        const code = parseCode(c);
-        if (!code) continue;
-        const found = await resolveCode(code, scope, available);
-        if (found) {
-          go({
-            name: "med",
-            country: found.country,
-            id: found.med.id,
-            scan: {
-              code: found.key,
-              ...(read.lot ? { lot: read.lot } : {}),
-              ...(/^\d{4}-\d{2}(-\d{2})?$/.test(read.expiry)
-                ? { expiry: read.expiry.length === 7 ? `${read.expiry}-28` : read.expiry }
-                : {}),
-            },
-          });
-          return;
-        }
-      }
+      // A model can misread a digit: what it read only makes a list, and the person picks.
+      const scan = scanInfoFromReading(read);
+      const codes = read.codes.map((c) => parseCode(c)).filter(isMedicineCode);
+      const byCode = codes.length
+        ? await resolveCodes(codes, scope, available).catch((): Resolved[] => [])
+        : [];
       const countries = inScope(scope, available);
       const search = (q: string) =>
         searchCountries(countries, q, {
@@ -231,25 +270,30 @@ export function Scan() {
           liveSearch: (c, text) => countryModule(c).liveSearch?.(text),
         }).then((r) => r.hits);
       const query = [read.name, read.strength].filter(Boolean).join(" ");
-      const hits = await search(query);
-      setCandidates(hits.length || !read.name ? hits : await search(read.name));
+      let hits = query ? await search(query) : [];
+      if (!hits.length && read.name) hits = await search(read.name);
+      if (!here.current) return;
+      setCandidates([
+        ...byCode.map((r) => candidateOf(r, { ...scan, code: r.key, ai: true })),
+        ...hits
+          .filter((h) => !byCode.some((r) => r.country === h.country && r.med.id === h.id))
+          .map((h) => ({ ...h, ...(scan ? { scan } : {}) })),
+      ]);
     } catch (err) {
       setMessage({ tone: "error", text: err instanceof Error ? err.message : t("common.error") });
     } finally {
       setBusy(null);
+      handled.current = false;
     }
   }
 
-  const scanInfoFromReading = (r: BoxReading | null): ScanInfo | undefined => {
-    if (!r) return undefined;
-    const exp = /^\d{4}-\d{2}(-\d{2})?$/.test(r.expiry)
-      ? r.expiry.length === 7
-        ? `${r.expiry}-28`
-        : r.expiry
+  const scanInfoFromReading = (r: BoxReading): ScanInfo | undefined => {
+    const expiry = printedExpiry(r.expiry);
+    return r.lot || expiry
+      ? { ...(r.lot ? { lot: r.lot } : {}), ...(expiry ? { expiry } : {}), ai: true }
       : undefined;
-    const s: ScanInfo = { ...(r.lot ? { lot: r.lot } : {}), ...(exp ? { expiry: exp } : {}) };
-    return Object.keys(s).length ? s : undefined;
   };
+  const readExpiry = reading ? printedExpiry(reading.expiry) : undefined;
 
   return (
     <div className="grid gap-4">
@@ -314,6 +358,31 @@ export function Scan() {
         </Notice>
       ) : null}
 
+      {candidates?.length ? (
+        <section className="card grid gap-1" aria-live="polite">
+          <h2 className="label">{t("scan.candidates")}</h2>
+          {candidates.map((h) => (
+            <a
+              key={`${h.country}:${h.id}`}
+              href={href({
+                name: "med",
+                country: h.country,
+                id: h.id,
+                ...(h.scan ? { scan: h.scan } : {}),
+              })}
+              className="rounded-xl border border-stone-200 px-3 py-2 text-sm hover:border-brand-500 dark:border-stone-700"
+            >
+              <span className="font-medium">
+                {countryModule(h.country).flag} {h.name}
+              </span>
+              {h.holder ? <span className="block text-xs text-stone-500">{h.holder}</span> : null}
+            </a>
+          ))}
+        </section>
+      ) : candidates ? (
+        <Notice tone="warn">{t("scan.noCandidate")}</Notice>
+      ) : null}
+
       <form onSubmit={submitManual} className="card grid gap-3">
         <Field label={t("scan.manual")} hint={t("scan.manualHint")}>
           <div className="flex gap-2">
@@ -359,41 +428,8 @@ export function Scan() {
               name: [reading.name, reading.strength, reading.form].filter(Boolean).join(" · "),
             })}
             {reading.lot ? ` · ${t("scan.lot", { lot: reading.lot })}` : ""}
-            {/^\d{4}-\d{2}-\d{2}$/.test(reading.expiry)
-              ? ` · ${t("scan.expires", { date: formatDate(locale, reading.expiry) })}`
-              : ""}
+            {readExpiry ? ` · ${t("scan.expires", { date: formatDate(locale, readExpiry) })}` : ""}
           </p>
-        ) : null}
-        {candidates ? (
-          candidates.length ? (
-            <div className="grid gap-1">
-              <h3 className="label">{t("scan.candidates")}</h3>
-              {candidates.map((h) => {
-                const scan = scanInfoFromReading(reading);
-                return (
-                  <a
-                    key={`${h.country}:${h.id}`}
-                    href={href({
-                      name: "med",
-                      country: h.country,
-                      id: h.id,
-                      ...(scan ? { scan } : {}),
-                    })}
-                    className="rounded-xl border border-stone-200 px-3 py-2 text-sm hover:border-brand-500 dark:border-stone-700"
-                  >
-                    <span className="font-medium">
-                      {countryModule(h.country).flag} {h.name}
-                    </span>
-                    {h.holder ? (
-                      <span className="block text-xs text-stone-500">{h.holder}</span>
-                    ) : null}
-                  </a>
-                );
-              })}
-            </div>
-          ) : (
-            <Notice tone="warn">{t("scan.noCandidate")}</Notice>
-          )
         ) : null}
       </section>
     </div>

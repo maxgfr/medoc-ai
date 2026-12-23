@@ -1,6 +1,7 @@
 /** Hash routes, so the app works from any folder of GitHub Pages. */
 import { useEffect, useState } from "react";
 import { COUNTRIES, type CountryId } from "../../shared/schema";
+import { isDay } from "../reminders/schedule";
 
 export type Route =
   | { name: "home" }
@@ -26,10 +27,11 @@ export interface ScanInfo {
   lot?: string;
   expiry?: string;
   serial?: string;
+  /** Read on a photo by the AI model, not from a code: to be checked against the box. */
+  ai?: true;
 }
 
 const COUNTRY = new RegExp(`^(${COUNTRIES.join("|")})$`);
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function scanFrom(q: URLSearchParams): ScanInfo | undefined {
   const s: ScanInfo = {};
@@ -40,8 +42,9 @@ function scanFrom(q: URLSearchParams): ScanInfo | undefined {
     ["serial", "s"],
   ] as const) {
     const v = q.get(p);
-    if (v) s[k] = v;
+    if (v && (k !== "expiry" || isDay(v))) s[k] = v;
   }
+  if (q.get("ai") === "1" && Object.keys(s).length) s.ai = true;
   return Object.keys(s).length ? s : undefined;
 }
 
@@ -52,14 +55,24 @@ function scanQuery(s: ScanInfo | undefined): string {
   if (s.lot) q.set("l", s.lot);
   if (s.expiry) q.set("e", s.expiry);
   if (s.serial) q.set("s", s.serial);
+  if (s.ai) q.set("ai", "1");
   const str = q.toString();
   return str ? `?${str}` : "";
+}
+
+/** A stray "%" in an address must not stop the app from starting. */
+function decode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 }
 
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
   const q = new URLSearchParams(query);
-  const [name, a, b] = path.split("/").map((x) => decodeURIComponent(x));
+  const [name, a, b] = path.split("/").map(decode);
   const scan = scanFrom(q);
   switch (name) {
     case "scan":
@@ -97,7 +110,7 @@ export function parseRoute(hash: string): Route {
       return a ? { name: "treatment", id: a } : { name: "treatments" };
     case "today": {
       const d = q.get("date");
-      return d && DATE.test(d) ? { name: "today", date: d } : { name: "today" };
+      return d && isDay(d) ? { name: "today", date: d } : { name: "today" };
     }
     case "alerts":
     case "interactions":
