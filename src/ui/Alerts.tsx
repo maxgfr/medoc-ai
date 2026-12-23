@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Manifest } from "../../shared/schema";
+import type { CountryId } from "../../shared/schema";
 import type { Concern } from "../alerts/match";
 import { countryModule } from "../countries/registry";
 import { getKv, kept, setKv } from "../db/db";
@@ -66,10 +66,34 @@ export function ConcernRow({
   );
 }
 
+/** Alerts that could not be read are not "no alert": says which, and tries again. */
+export function Unchecked({ countries }: { countries: CountryId[] }) {
+  const t = useT();
+  const { refreshData } = useApp();
+  const [busy, setBusy] = useState(false);
+  if (!countries.length) return null;
+  return (
+    <Notice tone="error">
+      {t("alert.unread", { countries: countries.map((c) => t(`country.${c}`)).join(", ") })}{" "}
+      <button
+        type="button"
+        className="underline"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void refreshData().finally(() => setBusy(false));
+        }}
+      >
+        {t("common.retry")}
+      </button>
+    </Notice>
+  );
+}
+
 export function Alerts() {
   const t = useT();
   const locale = useLocale();
-  const { concerns, profiles, manifests } = useApp();
+  const { concerns, profiles, manifests, available, alertsUnread, unchecked } = useApp();
   const [perm, setPerm] = useState(() =>
     typeof Notification === "undefined" ? "denied" : Notification.permission,
   );
@@ -94,6 +118,7 @@ export function Alerts() {
   return (
     <div className="grid gap-4">
       <PageTitle title={t("alert.title")} />
+      <Unchecked countries={unchecked} />
       {concerns.length ? (
         concerns.map((c) => (
           <ConcernRow
@@ -102,7 +127,7 @@ export function Alerts() {
             showProfile={profiles.length > 1}
           />
         ))
-      ) : (
+      ) : unchecked.length ? null : (
         <Empty icon="bell" title={t("alert.empty")} />
       )}
       {unsaved ? <Notice tone="error">{t("common.notStored")}</Notice> : null}
@@ -116,12 +141,17 @@ export function Alerts() {
         </Button>
       )}
       <ul className="grid gap-0.5 text-xs text-stone-500">
-        {(Object.values(manifests) as Manifest[]).map((m) => (
-          <li key={m.country}>
-            {countryModule(m.country).flag}{" "}
-            {t("alert.checked", { date: formatDate(locale, m.generatedAt, "time") })}
-          </li>
-        ))}
+        {available.map((c) => {
+          const m = manifests[c];
+          return (
+            <li key={c}>
+              {countryModule(c).flag}{" "}
+              {m && !alertsUnread.includes(c)
+                ? t("alert.checked", { date: formatDate(locale, m.generatedAt, "time") })
+                : t("alert.notRead")}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

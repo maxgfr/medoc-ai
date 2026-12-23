@@ -164,6 +164,9 @@ export const en = {
     soon: "Expires soon",
     title: "Alerts",
     empty: "Nothing needs your attention.",
+    unread:
+      "The alerts of {countries} could not be read: a shortage or a safety notice may be missing here.",
+    notRead: "Alerts not read",
     since: "since {date}",
     until: "until {date}",
     more: "Read on the source",
@@ -395,6 +398,7 @@ export const en = {
       "An index imported on this device does not update itself: use the published one again to get the daily updates.",
     refresh: "Check for updates",
     upToDate: "Up to date.",
+    notChecked: "The published index could not be read: nothing was checked. Try again.",
     importBdpm: "Import BDPM files",
     importBdpmHint:
       "Download the .txt files from base-donnees-publique.medicaments.gouv.fr/telechargement, then select them all here (CIS_bdpm.txt is required).",

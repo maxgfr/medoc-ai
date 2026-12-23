@@ -434,7 +434,9 @@ function CountryData({ country }: { country: CountryId }) {
               busy={busy === "refresh"}
               onClick={() =>
                 void run("refresh", async () => {
-                  await refreshData();
+                  // Offline, the answer is the copy kept here: it says nothing of what is published.
+                  if ((await refreshData()).includes(country) || !navigator.onLine)
+                    throw new Error(t("settings.notChecked"));
                   return t("settings.upToDate");
                 })
               }

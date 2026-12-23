@@ -4,6 +4,7 @@ import type { Alert, CountryId, Docs, LinkKind, Medicine } from "../../shared/sc
 import { countryModule } from "../countries/registry";
 import { formatDate, formatPrice, type TextKey } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
+import { Unchecked } from "./Alerts";
 import { useLoad, useMedicine } from "./hooks";
 import { Badge, Empty, ExternalLink, Icon, LinkButton, Notice, Spinner } from "./kit";
 import { MedAsk, MedSummary } from "./MedAi";
@@ -52,7 +53,7 @@ export function Med({ country, id, scan }: { country: CountryId; id: string; sca
 function MedView({ med, scan }: { med: Medicine; scan?: ScanInfo }) {
   const t = useT();
   const locale = useLocale();
-  const { alertsBy, items, active, manifests } = useApp();
+  const { alertsBy, alertsUnread, items, active, manifests } = useApp();
   const source = manifests[med.country];
   const [tab, setTab] = useState<Tab>("info");
   const [focus, setFocus] = useState<string | null>(null);
@@ -192,7 +193,16 @@ function MedView({ med, scan }: { med: Medicine; scan?: ScanInfo }) {
         </div>
       ) : null}
 
-      {tab === "info" ? <Info med={med} alerts={alerts} /> : null}
+      {tab === "info" ? (
+        <>
+          <Unchecked
+            countries={
+              !alertsBy[med.country] || alertsUnread.includes(med.country) ? [med.country] : []
+            }
+          />
+          <Info med={med} alerts={alerts} />
+        </>
+      ) : null}
       {tab === "info" || !wantDocs ? null : docs.status === "loading" ? (
         <p className="flex items-center gap-2 text-sm text-stone-500">
           <Spinner /> {t("med.docsLoading")}

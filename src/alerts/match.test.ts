@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Alert } from "../../shared/schema";
 import type { Item } from "../db/model";
-import { concerns, expiryState } from "./match";
+import { concerns, expiryState, unchecked } from "./match";
 
 const item = (over: Partial<Item>): Item => ({
   id: "i1",
@@ -42,5 +42,15 @@ describe("concerns", () => {
     );
     expect(out.map((c) => c.kind)).toEqual(["shortage", "expired"]);
     expect(out[0]?.alert?.id).toBe("a1");
+  });
+
+  test("the countries of the boxes in use whose alerts were not read, and no other", () => {
+    const boxes = [item({}), item({ id: "i2", country: "us", finishedAt: "2026-10-02" })];
+    const check = (by: Parameters<typeof unchecked>[2], unread: Parameters<typeof unchecked>[3]) =>
+      unchecked(boxes, [], by, unread, "2026-10-28");
+    expect(check({ fr: [] }, ["us", "de"])).toEqual([]);
+    expect(check({ de: [] }, ["fr"])).toEqual(["fr"]);
+    // Read before, but not this time.
+    expect(check({ fr: [] }, ["fr"])).toEqual(["fr"]);
   });
 });

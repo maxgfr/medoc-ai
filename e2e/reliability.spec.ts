@@ -202,6 +202,31 @@ test("a history that cannot be read is said, and no dose is shown as due", async
   await expect(unread).toHaveCount(0);
 });
 
+test("alerts that could not be read are said, not taken for nothing to worry about", async ({
+  page,
+}) => {
+  let broken = true;
+  await page.route(/\/data\/fr\/alerts\.json/, (route) =>
+    broken ? route.fulfill({ status: 503, body: "" }) : route.fallback(),
+  );
+  await page.goto("./#/item/new?cc=fr&med=63922956");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page).toHaveURL(/#\/cabinet$/);
+  const unread = page.getByText(/^Les alertes n'ont pas pu être lues \(France\)/);
+  await page.goto("./#/");
+  await expect(unread).toBeVisible();
+  await page.goto("./#/med/fr/63922956");
+  await expect(unread).toBeVisible();
+  await page.goto("./#/alerts");
+  await expect(unread).toBeVisible();
+  await expect(page.getByText("Rien ne demande votre attention.")).toHaveCount(0);
+
+  broken = false;
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.getByText("Rupture de stock").first()).toBeVisible();
+  await expect(unread).toHaveCount(0);
+});
+
 test("a slow answer to an earlier search does not replace the results on screen", async ({
   page,
 }) => {

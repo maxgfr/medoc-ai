@@ -7,6 +7,7 @@
 import MiniSearch from "minisearch";
 import {
   type Alert,
+  COUNTRIES,
   type CountryId,
   Docs,
   type Manifest,
@@ -70,16 +71,24 @@ export function forget(country?: CountryId): void {
   for (const k of [...memo.keys()]) if (!country || k.includes(`:${country}`)) memo.delete(k);
 }
 
+/** Every one of them until the list is read once: each index then says itself whether it can be read. */
+let published: CountryId[] = [...COUNTRIES];
+
 /** The countries the published site has an index for. */
-export function publishedCountries(): Promise<CountryId[]> {
-  return once("countries:all", () => getJson<CountryId[]>("countries.json").catch(() => []));
+export async function publishedCountries(): Promise<CountryId[]> {
+  published = await once("countries:all", () => getJson<CountryId[]>("countries.json")).catch(
+    () => published,
+  );
+  return published;
 }
 
+/** What a country's index says of itself, or null when it could not be read this time. */
 export async function manifest(country: CountryId): Promise<Manifest | null> {
   const local = await localDataset(country);
   if (local) return local.manifest;
-  return once(`manifest:${country}`, () =>
-    getJson<Manifest>(`${country}/manifest.json`).catch(() => null),
+  // Only an answer is kept: a failure is asked again.
+  return once(`manifest:${country}`, () => getJson<Manifest>(`${country}/manifest.json`)).catch(
+    () => null,
   );
 }
 
@@ -124,12 +133,11 @@ export async function medicine(country: CountryId, id: string): Promise<Medicine
   return shard[id];
 }
 
+/** Throws when they cannot be read: no alert is only said of a file that was read. */
 export async function alerts(country: CountryId): Promise<Alert[]> {
   const local = await localDataset(country);
   if (local) return local.alerts;
-  return once(`alerts:${country}`, () =>
-    getJson<Alert[]>(`${country}/alerts.json`).catch(() => []),
-  );
+  return once(`alerts:${country}`, () => getJson<Alert[]>(`${country}/alerts.json`));
 }
 
 export interface Hit {

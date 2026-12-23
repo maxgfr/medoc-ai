@@ -5,7 +5,7 @@ import { intakesOn } from "../db/db";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { dosesOn } from "../reminders/schedule";
-import { ConcernRow } from "./Alerts";
+import { ConcernRow, Unchecked } from "./Alerts";
 import { useLoad } from "./hooks";
 import { Badge, Icon, Notice } from "./kit";
 import { go, href } from "./router";
@@ -16,7 +16,7 @@ export function Home() {
   const t = useT();
   const locale = useLocale();
   const { active, profiles } = useApp();
-  const { items, treatments, concerns } = useMine();
+  const { items, treatments, concerns, unchecked } = useMine();
   const [q, setQ] = useState("");
   const today = useToday();
   const intakes = useLoad(() => intakesOn(today), [today, treatments]);
@@ -74,6 +74,7 @@ export function Home() {
         </section>
       ) : null}
 
+      <Unchecked countries={unchecked} />
       {concerns.length ? (
         <section className="grid gap-2">
           <h2 className="flex items-center justify-between font-semibold">

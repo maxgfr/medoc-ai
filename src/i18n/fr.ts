@@ -173,6 +173,9 @@ export const fr = {
     soon: "Bientôt périmé",
     title: "Alertes",
     empty: "Rien ne demande votre attention.",
+    unread:
+      "Les alertes n'ont pas pu être lues ({countries}) : une rupture ou une information de sécurité peut manquer ici.",
+    notRead: "Alertes non lues",
     since: "depuis le {date}",
     until: "jusqu'au {date}",
     more: "Lire sur la source",
@@ -407,6 +410,7 @@ export const fr = {
       "Un index importé sur cet appareil ne se met pas à jour tout seul : revenez à l'index publié pour avoir les mises à jour quotidiennes.",
     refresh: "Vérifier les mises à jour",
     upToDate: "À jour.",
+    notChecked: "L'index publié n'a pas pu être lu : rien n'a été vérifié. Réessayez.",
     importBdpm: "Importer les fichiers de la BDPM",
     importBdpmHint:
       "Téléchargez les fichiers .txt sur base-donnees-publique.medicaments.gouv.fr/telechargement, puis sélectionnez-les tous ici (CIS_bdpm.txt est obligatoire).",

@@ -25,6 +25,24 @@ export interface Concern {
   itemId?: string;
 }
 
+/**
+ * The countries of these boxes and treatments whose alerts were not read: until they are,
+ * "nothing needs your attention" cannot be said.
+ */
+export function unchecked(
+  items: Item[],
+  treatments: Treatment[],
+  alertsBy: Partial<Record<CountryId, Alert[]>>,
+  unread: CountryId[],
+  today: string,
+): CountryId[] {
+  const mine = [
+    ...items.filter((i) => !i.finishedAt),
+    ...treatments.filter((t) => !t.paused && !(t.end && t.end < today)),
+  ].map((x) => x.country);
+  return [...new Set(mine)].filter((c) => !alertsBy[c] || unread.includes(c));
+}
+
 /** Kinds that are over: a restored supply is good news, shown only on the medicine. */
 const QUIET: AlertKind[] = ["restored"];
 

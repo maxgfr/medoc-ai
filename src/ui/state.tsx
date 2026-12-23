@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import type { Alert, CountryId, Manifest } from "../../shared/schema";
-import { type Concern, concerns } from "../alerts/match";
+import { type Concern, concerns, unchecked } from "../alerts/match";
 import { useToday } from "../app/clock";
 import type { Scope } from "../countries/registry";
 import { forget, alerts as loadAlerts, manifest, publishedCountries } from "../data/repo";
@@ -44,10 +44,17 @@ interface AppState {
   items: Item[];
   treatments: Treatment[];
   alertsBy: Partial<Record<CountryId, Alert[]>>;
-  /** Asks the server for the latest index of every country (also done on its own). */
-  refreshData: () => Promise<void>;
+  /** Countries whose alerts could not be read the last time; `alertsBy` keeps the previous ones, if any. */
+  alertsUnread: CountryId[];
+  /**
+   * Asks the server for the latest index of every country (also done on its own).
+   * Resolves to the countries that could not be checked.
+   */
+  refreshData: () => Promise<CountryId[]>;
   /** Everything that needs attention, all profiles. */
   concerns: Concern[];
+  /** Countries of someone's boxes or treatments whose alerts could not be checked. */
+  unchecked: CountryId[];
   online: boolean;
   /** The browser gives this site no storage at all: nothing can be kept. */
   noStorage: boolean;
@@ -74,6 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [alertsBy, setAlertsBy] = useState<Partial<Record<CountryId, Alert[]>>>({});
+  const [alertsUnread, setAlertsUnread] = useState<CountryId[]>([]);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [noStorage, setNoStorage] = useState(false);
   // An app left open all night must not show yesterday's doses as today's.
@@ -108,14 +116,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const published = await publishedCountries();
     const local = (await allLocalDatasets().catch(() => [])).map((d) => d.country);
     const avail = [...new Set([...published, ...local])];
-    const ms = await Promise.all(avail.map(async (c) => [c, await manifest(c)] as const));
+    const ms = await Promise.all(
+      avail.map(async (c) => [c, await manifest(c).catch(() => null)] as const),
+    );
     setAvailable(avail);
     setManifests(
       Object.fromEntries(ms.filter(([, m]) => m)) as Partial<Record<CountryId, Manifest>>,
     );
-    const entries = await Promise.all(avail.map(async (c) => [c, await loadAlerts(c)] as const));
-    setAlertsBy(Object.fromEntries(entries));
-    return avail;
+    const read = await Promise.all(
+      avail.map(async (c) => [c, await loadAlerts(c).catch(() => null)] as const),
+    );
+    // An alert already on screen does not go because the next check failed.
+    setAlertsBy((before) =>
+      Object.fromEntries(
+        read.flatMap(([c, list]) => {
+          const known = list ?? before[c];
+          return known ? [[c, known]] : [];
+        }),
+      ),
+    );
+    const unread = read.flatMap(([c, list]) => (list ? [] : [c]));
+    setAlertsUnread(unread);
+    const failed = avail.filter((c) => unread.includes(c) || !ms.some(([x, m]) => x === c && m));
+    return { avail, failed };
   }, []);
 
   useEffect(() => {
@@ -125,7 +148,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setProfiles([{ ...PLACEHOLDER, id: "memory", name: t("profile.me") }]);
         setNoStorage(true);
       });
-      const avail = await loadIndexes(false);
+      const { avail } = await loadIndexes(false);
       const stored = await getKv<Scope>("scope").catch(() => undefined);
       setScopeState(stored && (stored === "all" || avail.includes(stored)) ? stored : "all");
       setReady(true);
@@ -201,10 +224,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       items,
       treatments,
       alertsBy,
-      refreshData: async () => {
-        await loadIndexes(true);
-      },
+      alertsUnread,
+      refreshData: async () => (await loadIndexes(true)).failed,
       concerns: concerns(items, treatments, alertsBy, today),
+      unchecked: unchecked(items, treatments, alertsBy, alertsUnread, today),
       online,
       noStorage,
       reload,
@@ -219,6 +242,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     items,
     treatments,
     alertsBy,
+    alertsUnread,
     today,
     online,
     noStorage,
@@ -237,13 +261,17 @@ export function useApp(): AppState {
 
 /** The active profile's boxes and treatments. */
 export function useMine() {
-  const { items, treatments, active, concerns: all } = useApp();
-  return useMemo(
-    () => ({
+  const { items, treatments, active, concerns: all, alertsBy, alertsUnread } = useApp();
+  const today = useToday();
+  return useMemo(() => {
+    const mine = {
       items: items.filter((i) => i.profileId === active.id),
       treatments: treatments.filter((t) => t.profileId === active.id),
+    };
+    return {
+      ...mine,
       concerns: all.filter((c) => c.profileId === active.id),
-    }),
-    [items, treatments, active.id, all],
-  );
+      unchecked: unchecked(mine.items, mine.treatments, alertsBy, alertsUnread, today),
+    };
+  }, [items, treatments, active.id, all, alertsBy, alertsUnread, today]);
 }
