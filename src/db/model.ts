@@ -1,6 +1,7 @@
 /** What a person keeps on their device: profiles, their cabinet, treatments and intakes. */
 import { z } from "zod";
 import { CountryId } from "../../shared/schema";
+import { CATALOGS } from "../i18n";
 import { isDay } from "../reminders/schedule";
 
 export const Profile = z.object({
@@ -91,6 +92,20 @@ export const Backup = z.object({
 });
 export type Backup = z.infer<typeof Backup>;
 
+/** What a restore replaces. */
+export type Rows = Pick<Backup, "profiles" | "items" | "treatments" | "intakes">;
+
 export const PROFILE_COLORS = ["#0f766e", "#b45309", "#7c3aed", "#be123c", "#1d4ed8", "#4d7c0f"];
+
+/** The one profile the app creates on its own, as nobody has touched it. */
+export const untouched = (p: Profile): boolean =>
+  p.color === PROFILE_COLORS[0] && Object.values(CATALOGS).some((c) => c.profile.me === p.name);
+
+/** Something here was entered by a person: replacing it asks first, and can be undone. */
+export const hasOwnData = (r: Omit<Rows, "intakes">): boolean =>
+  r.items.length > 0 ||
+  r.treatments.length > 0 ||
+  r.profiles.length > 1 ||
+  r.profiles.some((p) => !untouched(p));
 
 export const uid = () => crypto.randomUUID();

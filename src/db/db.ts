@@ -4,12 +4,15 @@ import type { Alert, CountryId, Manifest, Medicine, SearchEntry } from "../../sh
 import { isDay, localDay, stopped } from "../reminders/schedule";
 import {
   Backup,
+  hasOwnData,
   type Intake,
   type Item,
   PROFILE_COLORS,
   type Profile,
+  type Rows,
   type Treatment,
   uid,
+  untouched,
 } from "./model";
 
 /** A country's index imported in the browser, used instead of the published one. */
@@ -243,7 +246,6 @@ async function atomic(
 /** Where a restore keeps what it replaced, next to what it wrote. */
 const BEFORE_RESTORE = "beforeRestore";
 const PERSONAL = ["profiles", "items", "treatments", "intakes"] as const;
-type Rows = Pick<Backup, (typeof PERSONAL)[number]>;
 type LastRestore = { before: Rows; restored: Rows };
 
 /** What the last restore replaced, while it can still be undone. */
@@ -269,7 +271,7 @@ export async function importBackup(raw: unknown): Promise<Backup> {
       treatments: await tx.objectStore("treatments").getAll(),
       intakes: await tx.objectStore("intakes").getAll(),
     };
-    if (before.items.length || before.treatments.length)
+    if (hasOwnData(before))
       await tx
         .objectStore("kv")
         .put(
@@ -377,8 +379,10 @@ export async function undoRestore(): Promise<void> {
       for (const [id, row] of now) {
         const was = restored.get(id);
         // A profile someone still has boxes in is kept with them.
-        if (was && !before.has(id) && equal(row, was) && !(s === "profiles" && used.has(id)))
-          await store.delete(id);
+        if (before.has(id) || (s === "profiles" && used.has(id))) continue;
+        // The one the app made because the backup had none goes too.
+        const made = s === "profiles" && !was && before.size > 0 && untouched(row as Profile);
+        if (made || (was && equal(row, was))) await store.delete(id);
       }
       if (s === "items" || s === "treatments")
         for (const row of await tx.objectStore(s).getAll()) used.add(row.profileId);

@@ -429,7 +429,7 @@ export const en = {
     importBackup: "Restore a backup",
     restored: "Backup restored.",
     restoreWarn: "Restoring replaces everything on this device.",
-    contents: "{boxes} boxes, {treats} treatments",
+    contents: "{boxes} boxes, {treats} treatments, {profiles} profiles",
     restoreAsk:
       "The backup of {date} ({backup}) will replace what is on this device ({here}). You can undo it afterwards.",
     restoreYes: "Replace",

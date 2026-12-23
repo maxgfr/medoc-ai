@@ -442,7 +442,7 @@ export const fr = {
     importBackup: "Restaurer une sauvegarde",
     restored: "Sauvegarde restaurée.",
     restoreWarn: "La restauration remplace tout ce qui est sur cet appareil.",
-    contents: "{boxes} boîtes, {treats} traitements",
+    contents: "{boxes} boîtes, {treats} traitements, {profiles} profils",
     restoreAsk:
       "La sauvegarde du {date} ({backup}) va remplacer ce qui est sur cet appareil ({here}). Vous pourrez annuler ensuite.",
     restoreYes: "Remplacer",

@@ -344,6 +344,36 @@ test("restoring a backup asks first and can be undone; a damaged file changes no
   await expect(page.getByRole("link", { name: /DOLIPRANE/ })).toBeVisible();
 });
 
+test("restoring over people without a box asks first too, and can be undone", async ({ page }) => {
+  await page.goto("./#/profiles");
+  await page.getByPlaceholder("Prénom").fill("Léa");
+  await page.getByRole("button", { name: "Ajouter" }).click();
+  await expect(page.getByRole("link", { name: "Changer de profil" })).toContainText("Léa");
+  await page.goto("./#/settings");
+  const empty = { profiles: [], items: [], treatments: [], intakes: [] };
+  await page.locator('input[type="file"][accept="application/json,.json"]').setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        app: "medoc-ai",
+        version: 1,
+        exportedAt: "2026-01-01T00:00:00Z",
+        ...empty,
+      }),
+    ),
+  });
+  await expect(
+    page.getByText(/sur cet appareil \(0 boîtes, 0 traitements, 2 profils\)/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remplacer" }).click();
+  await expect(page.getByText("Sauvegarde restaurée.")).toBeVisible();
+  await page.getByRole("button", { name: /^Annuler la restauration/ }).click();
+  await expect(page.getByText(/^Restauration annulée/)).toBeVisible();
+  await page.goto("./#/profiles");
+  await expect(page.getByRole("button", { name: "Léa" })).toBeVisible();
+});
+
 test("a deletion the storage refuses is not said to be done", async ({ page }) => {
   await page.goto("./#/item/new?cc=fr&med=60234100");
   await page.getByRole("button", { name: "Ajouter" }).click();

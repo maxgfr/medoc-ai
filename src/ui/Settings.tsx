@@ -16,7 +16,7 @@ import {
   undoRestore,
   wipeAll,
 } from "../db/db";
-import { Backup as BackupFile } from "../db/model";
+import { Backup as BackupFile, hasOwnData, type Rows } from "../db/model";
 import { formatDate, LOCALES } from "../i18n";
 import { useLocale, useSetLocale, useT } from "../i18n/react";
 import { useLoad } from "./hooks";
@@ -507,7 +507,7 @@ function CountryData({ country }: { country: CountryId }) {
 function Backup() {
   const t = useT();
   const locale = useLocale();
-  const { reload, items, treatments } = useApp();
+  const { reload, profiles, items, treatments } = useApp();
   /** A backup that was read, waiting for a yes. */
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [previous, setPrevious] = useState<Awaited<ReturnType<typeof lastRestore>>>(null);
@@ -516,7 +516,12 @@ function Backup() {
       .then(setPrevious)
       .catch(() => {});
   }, []);
-  const contents = (boxes: number, treats: number) => t("settings.contents", { boxes, treats });
+  const contents = (r: Omit<Rows, "intakes">) =>
+    t("settings.contents", {
+      boxes: r.items.length,
+      treats: r.treatments.length,
+      profiles: r.profiles.length,
+    });
 
   /** Says a job is done once the storage confirmed it, and that it is not when it refused. */
   async function change(job: () => Promise<unknown>, done: string) {
@@ -578,7 +583,7 @@ function Backup() {
                 }
                 setMessage(null);
                 // Nothing here to lose: no question to ask.
-                if (items.length || treatments.length) setPending(parsed);
+                if (hasOwnData({ profiles, items, treatments })) setPending(parsed);
                 else await restore(parsed);
               })();
             }}
@@ -612,8 +617,8 @@ function Backup() {
           <p>
             {t("settings.restoreAsk", {
               date: formatDate(locale, pending.exportedAt, "time"),
-              backup: contents(pending.items.length, pending.treatments.length),
-              here: contents(items.length, treatments.length),
+              backup: contents(pending),
+              here: contents({ profiles, items, treatments }),
             })}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -632,7 +637,7 @@ function Backup() {
           onClick={() => void change(undoRestore, t("settings.restoreUndone"))}
         >
           {t("settings.restoreUndo", {
-            contents: contents(previous.items.length, previous.treatments.length),
+            contents: contents(previous),
           })}
         </Button>
       ) : null}

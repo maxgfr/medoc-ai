@@ -21,7 +21,7 @@ import {
   undoRestore,
   wipeAll,
 } from "./db";
-import type { Backup, Item, Profile, Treatment } from "./model";
+import { type Backup, type Item, PROFILE_COLORS, type Profile, type Treatment } from "./model";
 
 describe("kept", () => {
   test("a write that lands is kept; one the full storage refuses is not, and never throws", async () => {
@@ -116,6 +116,23 @@ describe("restoring a backup", () => {
     await undoRestore();
     const { items, profiles } = await exportBackup();
     expect({ items, profiles }).toEqual({ items: [], profiles: [] });
+  });
+
+  test("people without a box yet are kept too, and come back when it is undone", async () => {
+    const person = (id: string, name: string): Profile => ({
+      ...(backup([]).profiles[0] as Profile),
+      id,
+      name,
+    });
+    await putProfile(person("a", "Ana"));
+    await putProfile(person("b", "Ben"));
+    await importBackup({ ...backup([]), profiles: [] });
+    expect(await allProfiles()).toEqual([]);
+    expect((await lastRestore())?.profiles).toHaveLength(2);
+    // The app cannot run without a person: it makes one.
+    await putProfile({ ...person("made", "Me"), color: PROFILE_COLORS[0] as string });
+    await undoRestore();
+    expect((await allProfiles()).map((p) => p.name).sort()).toEqual(["Ana", "Ben"]);
   });
 
   test("two boxes with one id, or an id the app uses itself, are all kept", async () => {
