@@ -1,7 +1,16 @@
 /** IndexedDB, through idb. Everything personal stays here, on the device. */
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { Alert, CountryId, Manifest, Medicine, SearchEntry } from "../../shared/schema";
-import { Backup, type Intake, type Item, type Profile, type Treatment } from "./model";
+import { isDay } from "../reminders/schedule";
+import {
+  Backup,
+  type Intake,
+  type Item,
+  PROFILE_COLORS,
+  type Profile,
+  type Treatment,
+  uid,
+} from "./model";
 
 /** A country's index imported in the browser, used instead of the published one. */
 export interface LocalDataset {
@@ -39,21 +48,38 @@ export async function kept(write: Promise<unknown>): Promise<boolean> {
 }
 
 export function db(): Promise<IDBPDatabase<MedocDB>> {
-  dbp ??= openDB<MedocDB>("medoc-ai", 1, {
-    upgrade(d) {
-      d.createObjectStore("kv");
-      d.createObjectStore("profiles", { keyPath: "id" });
-      d.createObjectStore("items", { keyPath: "id" }).createIndex("profileId", "profileId");
-      d.createObjectStore("treatments", { keyPath: "id" }).createIndex("profileId", "profileId");
-      const intakes = d.createObjectStore("intakes", { keyPath: "id" });
-      intakes.createIndex("treatmentId", "treatmentId");
-      intakes.createIndex("date", "date");
-      d.createObjectStore("datasets", { keyPath: "country" });
-      d.createObjectStore("localMeds");
-      d.createObjectStore("localCodes");
-      d.createObjectStore("aiCache");
-    },
-  });
+  // In an async function: a browser that blocks site data throws instead of rejecting.
+  const open = async () =>
+    openDB<MedocDB>("medoc-ai", 1, {
+      upgrade(d) {
+        d.createObjectStore("kv");
+        d.createObjectStore("profiles", { keyPath: "id" });
+        d.createObjectStore("items", { keyPath: "id" }).createIndex("profileId", "profileId");
+        d.createObjectStore("treatments", { keyPath: "id" }).createIndex("profileId", "profileId");
+        const intakes = d.createObjectStore("intakes", { keyPath: "id" });
+        intakes.createIndex("treatmentId", "treatmentId");
+        intakes.createIndex("date", "date");
+        d.createObjectStore("datasets", { keyPath: "country" });
+        d.createObjectStore("localMeds");
+        d.createObjectStore("localCodes");
+        d.createObjectStore("aiCache");
+      },
+      // A newer version of the app in another tab needs the database: never hold it back.
+      blocking(_current, _blocked, event) {
+        (event.target as IDBDatabase).close();
+        dbp = null;
+      },
+      // iOS closes the database of an app left in the background: open it again at the next read.
+      terminated() {
+        dbp = null;
+      },
+    });
+  if (!dbp) {
+    dbp = open();
+    dbp.catch(() => {
+      dbp = null;
+    });
+  }
   return dbp;
 }
 
@@ -167,19 +193,170 @@ export async function exportBackup(): Promise<Backup> {
   };
 }
 
-/** Replaces every profile, box, treatment and intake with the backup's. */
-export async function importBackup(raw: unknown): Promise<Backup> {
-  const backup = Backup.parse(raw);
-  const d = await db();
-  const tx = d.transaction(["profiles", "items", "treatments", "intakes"], "readwrite");
-  for (const s of ["profiles", "items", "treatments", "intakes"] as const)
-    await tx.objectStore(s).clear();
-  for (const p of backup.profiles) await tx.objectStore("profiles").put(p);
-  for (const i of backup.items) await tx.objectStore("items").put(i);
-  for (const t of backup.treatments) await tx.objectStore("treatments").put(t);
-  for (const i of backup.intakes) await tx.objectStore("intakes").put(i);
+/** Runs the writes of a transaction; when one is refused, none of them stays. */
+async function atomic(
+  tx: { done: Promise<void>; abort(): void },
+  writes: () => Promise<void>,
+): Promise<void> {
+  try {
+    await writes();
+  } catch (err) {
+    tx.done.catch(() => {});
+    try {
+      tx.abort();
+    } catch {
+      // The refused write already did.
+    }
+    throw err;
+  }
   await tx.done;
+}
+
+/** Where a restore keeps what it replaced, next to what it wrote. */
+const BEFORE_RESTORE = "beforeRestore";
+const PERSONAL = ["profiles", "items", "treatments", "intakes"] as const;
+type Rows = Pick<Backup, (typeof PERSONAL)[number]>;
+type LastRestore = { before: Rows; restored: Rows };
+
+/** What the last restore replaced, while it can still be undone. */
+export async function lastRestore(): Promise<Rows | null> {
+  return (await getKv<LastRestore>(BEFORE_RESTORE))?.before ?? null;
+}
+
+/**
+ * Replaces every profile, box, treatment and intake with the backup's. What was
+ * there is kept aside in the same transaction, so a restore can be undone and
+ * one that fails changes nothing.
+ */
+export async function importBackup(raw: unknown): Promise<Backup> {
+  const backup = untangle(Backup.parse(raw));
+  const { profiles, items, treatments, intakes } = backup;
+  const d = await db();
+  const tx = d.transaction(["kv", ...PERSONAL], "readwrite");
+  await atomic(tx, async () => {
+    // Read in the same transaction: a dose another tab records meanwhile is not lost.
+    const before: Rows = {
+      profiles: await tx.objectStore("profiles").getAll(),
+      items: await tx.objectStore("items").getAll(),
+      treatments: await tx.objectStore("treatments").getAll(),
+      intakes: await tx.objectStore("intakes").getAll(),
+    };
+    if (before.items.length || before.treatments.length)
+      await tx
+        .objectStore("kv")
+        .put(
+          { before, restored: { profiles, items, treatments, intakes } } satisfies LastRestore,
+          BEFORE_RESTORE,
+        );
+    for (const s of PERSONAL) await tx.objectStore(s).clear();
+    for (const p of profiles) await tx.objectStore("profiles").put(p);
+    for (const i of items) await tx.objectStore("items").put(i);
+    for (const t of treatments) await tx.objectStore("treatments").put(t);
+    for (const i of intakes) await tx.objectStore("intakes").put(i);
+  });
   return backup;
+}
+
+/**
+ * Gives every row of a backup file its own place: two rows with one id, or an id the
+ * app's addresses use ("new"), would hide or replace each other without a word, and a
+ * row of a profile that is not in the file would never be shown.
+ */
+function untangle(b: Backup): Backup {
+  const distinct = <T extends { id: string }>(rows: T[], rename: boolean): T[] => {
+    const byId = new Map<string, T>();
+    for (const row of rows) {
+      const same = byId.get(row.id);
+      const usable = !rename || (row.id !== "" && row.id !== "new");
+      if (!same && usable) byId.set(row.id, row);
+      else if (rename && !(same && equal(same, row))) {
+        const id = uid();
+        byId.set(id, { ...row, id });
+      }
+    }
+    return [...byId.values()];
+  };
+  const profiles = distinct(b.profiles, false);
+  const known = new Set(profiles.map((p) => p.id));
+  for (const row of [...b.items, ...b.treatments]) {
+    if (known.has(row.profileId)) continue;
+    known.add(row.profileId);
+    profiles.push({
+      id: row.profileId,
+      name: `#${profiles.length + 1}`,
+      color: PROFILE_COLORS[profiles.length % PROFILE_COLORS.length] ?? "#0f766e",
+      createdAt: b.exportedAt,
+    });
+  }
+  return {
+    ...b,
+    profiles,
+    items: distinct(b.items, true).map(realExpiry),
+    treatments: distinct(b.treatments, true),
+    // A dose recorded on a day that does not exist is on no page.
+    intakes: distinct(b.intakes, false).filter((i) => isDay(i.date)),
+  };
+}
+
+/** An expiry as an older version may have kept it: a month means its last day, an unreal day is kept as a note. */
+function realExpiry(item: Item): Item {
+  const { expiry, ...rest } = item;
+  if (!expiry || isDay(expiry)) return item;
+  const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(expiry);
+  if (month) {
+    const last = new Date(Number(month[1]), Number(month[2]), 0).getDate();
+    return { ...rest, expiry: `${expiry}-${last}` };
+  }
+  return { ...rest, notes: [item.notes, expiry].filter(Boolean).join(" · ") };
+}
+
+/** Same content, whatever the order of the fields. */
+function equal(a: object, b: object): boolean {
+  const text = (o: object) =>
+    JSON.stringify(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  return text(a) === text(b);
+}
+
+/**
+ * Undoes the last restore, and only it: what it brought goes, what it replaced comes
+ * back, and whatever was added, changed or deleted since stays as it is.
+ */
+export async function undoRestore(): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(["kv", ...PERSONAL], "readwrite");
+  await atomic(tx, async () => {
+    const last = (await tx.objectStore("kv").get(BEFORE_RESTORE)) as LastRestore | undefined;
+    if (!last) return;
+    const used = new Set<string>();
+    // What someone deleted since takes what is theirs along: a profile its boxes, a treatment its doses.
+    const profilesNow = new Set(await tx.objectStore("profiles").getAllKeys());
+    const gone = new Set(
+      last.restored.profiles.map((p) => p.id).filter((id) => !profilesNow.has(id)),
+    );
+    for (const s of ["items", "treatments", "intakes", "profiles"] as const) {
+      const store = tx.objectStore(s);
+      const restored = new Map(last.restored[s].map((r) => [r.id, r as object]));
+      const now = new Map((await store.getAll()).map((r) => [r.id, r as object]));
+      const before = new Set<string>(last.before[s].map((r) => r.id));
+      const treatments = new Set(await tx.objectStore("treatments").getAllKeys());
+      for (const row of last.before[s]) {
+        if ("profileId" in row && gone.has(row.profileId)) continue;
+        if ("treatmentId" in row && !treatments.has(row.treatmentId)) continue;
+        const was = restored.get(row.id);
+        const is = now.get(row.id);
+        if (was ? is && equal(is, was) : !is) await store.put(row as never);
+      }
+      for (const [id, row] of now) {
+        const was = restored.get(id);
+        // A profile someone still has boxes in is kept with them.
+        if (was && !before.has(id) && equal(row, was) && !(s === "profiles" && used.has(id)))
+          await store.delete(id);
+      }
+      if (s === "items" || s === "treatments")
+        for (const row of await tx.objectStore(s).getAll()) used.add(row.profileId);
+    }
+    await tx.objectStore("kv").delete(BEFORE_RESTORE);
+  });
 }
 
 /** Deletes everything stored on this device by the app, the AI key aside (llm-connect owns it). */
@@ -202,7 +379,8 @@ export async function wipeAll(): Promise<void> {
 }
 
 export async function localDataset(country: CountryId): Promise<LocalDataset | undefined> {
-  return (await db()).get("datasets", country);
+  // Without a database there is no local index; the published one can still be read.
+  return (await db().catch(() => null))?.get("datasets", country);
 }
 
 export async function allLocalDatasets(): Promise<LocalDataset[]> {
@@ -223,14 +401,18 @@ export async function saveLocalDataset(
   meds: Medicine[],
   codes: Record<string, string>,
 ): Promise<void> {
-  await removeLocalDataset(dataset.country);
   const d = await db();
+  // One transaction: when the new index does not fit, the previous one stays.
   const tx = d.transaction(["datasets", "localMeds", "localCodes"], "readwrite");
-  await tx.objectStore("datasets").put(dataset);
-  for (const m of meds) await tx.objectStore("localMeds").put(m, `${dataset.country}:${m.id}`);
-  for (const [code, id] of Object.entries(codes))
-    await tx.objectStore("localCodes").put(id, `${dataset.country}:${code}`);
-  await tx.done;
+  const range = IDBKeyRange.bound(`${dataset.country}:`, `${dataset.country}:\uffff`);
+  await atomic(tx, async () => {
+    await tx.objectStore("localMeds").delete(range);
+    await tx.objectStore("localCodes").delete(range);
+    await tx.objectStore("datasets").put(dataset);
+    for (const m of meds) await tx.objectStore("localMeds").put(m, `${dataset.country}:${m.id}`);
+    for (const [code, id] of Object.entries(codes))
+      await tx.objectStore("localCodes").put(id, `${dataset.country}:${code}`);
+  });
 }
 
 export async function removeLocalDataset(country: CountryId): Promise<void> {

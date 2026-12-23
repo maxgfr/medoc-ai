@@ -6,9 +6,17 @@ import type { CountryId, Manifest } from "../../shared/schema";
 import { COUNTRIES } from "../../shared/schema";
 import { llm } from "../ai/settings";
 import { countryModule } from "../countries/registry";
-import { importFiles, prefetchCountry } from "../data/localImport";
+import { IncompleteDownload, importFiles, MissingFile, prefetchCountry } from "../data/localImport";
 import { isOld, manifest, sourceOf } from "../data/repo";
-import { exportBackup, importBackup, removeLocalDataset, wipeAll } from "../db/db";
+import {
+  exportBackup,
+  importBackup,
+  lastRestore,
+  removeLocalDataset,
+  undoRestore,
+  wipeAll,
+} from "../db/db";
+import { Backup as BackupFile } from "../db/model";
 import { formatDate, LOCALES } from "../i18n";
 import { useLocale, useSetLocale, useT } from "../i18n/react";
 import { useLoad } from "./hooks";
@@ -274,7 +282,12 @@ function AiSettings() {
         </Button>
         <Button
           variant="ghost"
-          onClick={() => void llm.clear().then(() => setSaved(t("settings.cleared")))}
+          onClick={() =>
+            void llm.clear().then(
+              () => setSaved(t("settings.cleared")),
+              () => setSaved(t("common.notStored")),
+            )
+          }
         >
           {t("settings.forget")}
         </Button>
@@ -352,7 +365,17 @@ function CountryData({ country }: { country: CountryId }) {
       setMessage({ tone: "info", text: await job() });
       setVersion((v) => v + 1);
     } catch (err) {
-      setMessage({ tone: "error", text: err instanceof Error ? err.message : t("common.error") });
+      setMessage({
+        tone: "error",
+        text:
+          err instanceof IncompleteDownload
+            ? t("settings.offlineIncomplete", { count: err.files })
+            : err instanceof MissingFile
+              ? t("settings.importMissing", { file: err.message })
+              : err instanceof Error
+                ? err.message
+                : t("common.error"),
+      });
     } finally {
       setBusy(null);
     }
@@ -481,12 +504,40 @@ function CountryData({ country }: { country: CountryId }) {
 
 function Backup() {
   const t = useT();
-  const { reload } = useApp();
+  const locale = useLocale();
+  const { reload, items, treatments } = useApp();
+  /** A backup that was read, waiting for a yes. */
+  const [pending, setPending] = useState<BackupFile | null>(null);
+  const [previous, setPrevious] = useState<Awaited<ReturnType<typeof lastRestore>>>(null);
+  useEffect(() => {
+    void lastRestore()
+      .then(setPrevious)
+      .catch(() => {});
+  }, []);
+  const contents = (boxes: number, treats: number) => t("settings.contents", { boxes, treats });
+
+  /** Says a job is done once the storage confirmed it, and that it is not when it refused. */
+  async function change(job: () => Promise<unknown>, done: string) {
+    try {
+      await job();
+      await reload();
+      setPrevious(await lastRestore());
+      setMessage({ tone: "info", text: done });
+    } catch {
+      setMessage({ tone: "error", text: t("common.notStored") });
+    } finally {
+      setPending(null);
+      setConfirm(false);
+    }
+  }
+  const restore = (b: BackupFile) => change(() => importBackup(b), t("settings.restored"));
+
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
 
   async function exportIt() {
-    const b = await exportBackup();
+    const b = await exportBackup().catch(() => null);
+    if (!b) return setMessage({ tone: "error", text: t("common.storageUnread") });
     downloadFile(
       `medoc-backup-${b.exportedAt.slice(0, 10)}.json`,
       JSON.stringify(b, null, 2),
@@ -516,16 +567,17 @@ function Backup() {
               e.target.value = "";
               if (!f) return;
               void (async () => {
+                let parsed: BackupFile;
                 try {
-                  await importBackup(JSON.parse(await f.text()));
-                  await reload();
-                  setMessage({ tone: "info", text: t("settings.restored") });
-                } catch (err) {
-                  setMessage({
-                    tone: "error",
-                    text: err instanceof Error ? err.message.slice(0, 300) : t("common.error"),
-                  });
+                  parsed = BackupFile.parse(JSON.parse(await f.text()));
+                } catch {
+                  setMessage({ tone: "error", text: t("settings.badBackup") });
+                  return;
                 }
+                setMessage(null);
+                // Nothing here to lose: no question to ask.
+                if (items.length || treatments.length) setPending(parsed);
+                else await restore(parsed);
               })();
             }}
           />
@@ -535,13 +587,10 @@ function Backup() {
             <Button
               variant="danger"
               onClick={() =>
-                void (async () => {
+                void change(async () => {
                   await wipeAll();
                   await llm.clear();
-                  await reload();
-                  setConfirm(false);
-                  setMessage({ tone: "info", text: t("settings.wiped") });
-                })()
+                }, t("settings.wiped"))
               }
             >
               {t("settings.wipeConfirm")}
@@ -556,6 +605,35 @@ function Backup() {
           </Button>
         )}
       </div>
+      {pending ? (
+        <div className="grid gap-2 rounded-xl border border-amber-300 p-3 text-sm dark:border-amber-800">
+          <p>
+            {t("settings.restoreAsk", {
+              date: formatDate(locale, pending.exportedAt, "time"),
+              backup: contents(pending.items.length, pending.treatments.length),
+              here: contents(items.length, treatments.length),
+            })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void restore(pending)}>{t("settings.restoreYes")}</Button>
+            <Button variant="ghost" onClick={() => setPending(null)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {previous && !pending ? (
+        <Button
+          variant="secondary"
+          icon="retry"
+          className="w-fit"
+          onClick={() => void change(undoRestore, t("settings.restoreUndone"))}
+        >
+          {t("settings.restoreUndo", {
+            contents: contents(previous.items.length, previous.treatments.length),
+          })}
+        </Button>
+      ) : null}
       <p className="text-xs text-stone-500">{t("settings.restoreWarn")}</p>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
     </section>

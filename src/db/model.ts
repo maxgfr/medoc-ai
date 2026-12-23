@@ -1,6 +1,7 @@
 /** What a person keeps on their device: profiles, their cabinet, treatments and intakes. */
 import { z } from "zod";
 import { CountryId } from "../../shared/schema";
+import { isDay } from "../reminders/schedule";
 
 export const Profile = z.object({
   id: z.string(),
@@ -70,13 +71,22 @@ export const Intake = z.object({
 });
 export type Intake = z.infer<typeof Intake>;
 
+const day = z.string().refine(isDay);
+
+/** A plan whose dates or hours do not exist would remind of nothing: the file is refused, whole. */
+const PlannedTreatment = Treatment.extend({
+  start: day,
+  end: day.optional(),
+  doses: z.array(Dose.extend({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })),
+});
+
 export const Backup = z.object({
   app: z.literal("medoc-ai"),
   version: z.literal(1),
   exportedAt: z.string(),
   profiles: z.array(Profile),
   items: z.array(Item),
-  treatments: z.array(Treatment),
+  treatments: z.array(PlannedTreatment),
   intakes: z.array(Intake),
 });
 export type Backup = z.infer<typeof Backup>;
