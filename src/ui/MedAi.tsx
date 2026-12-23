@@ -373,6 +373,7 @@ export function MedAsk({
           </Button>
         )}
       </form>
+      <p className="text-xs text-stone-500">{t("ai.askSent")}</p>
       {turns.length && !live ? (
         <Button variant="ghost" icon="trash" className="w-fit" onClick={() => void keep([])}>
           {t("ai.clearChat")}

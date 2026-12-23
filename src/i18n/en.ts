@@ -81,7 +81,7 @@ export const en = {
       "PZN {pzn} is not in the German open data, which covers only part of the medicines (BfArM's full register may not be redistributed).",
     photo: "Read the box with AI",
     photoHint:
-      "No readable code? Take a photo of the box: your model reads the name, and you pick the right medicine.",
+      "No readable code? Take a photo of the box: your model reads the name, and you pick the right medicine. The photo is sent to your AI provider.",
     photoNeedsAi: "Set up an AI model in Settings to read boxes from a photo.",
     reading: "Reading the box…",
     candidates: "Which one is it?",
@@ -286,7 +286,7 @@ export const en = {
   inter: {
     title: "Interactions",
     intro:
-      "Your model reads the contra-indications and interactions sections of the official documents of every medicine of {name}, and lists what they say about taking them together.",
+      "Your model reads the contra-indications and interactions sections of the official documents of every medicine of {name}, and lists what they say about taking them together. The names of these medicines are sent to your AI provider with the documents.",
     run: "Check interactions",
     running: "Reading {count} documents…",
     needTwo: "Add at least two medicines (cabinet or treatments) to this profile first.",
@@ -329,6 +329,8 @@ export const en = {
     truncated: "The documents were too long for the model: only part of them was read.",
     askPlaceholder: "Can I take it with ibuprofen? While pregnant?",
     ask: "Ask",
+    askSent:
+      "Your question and the last answers of this conversation are sent to your AI provider, with the name and the documents of this medicine.",
     notFound: "Not in the documents",
     cached: "Saved answer from {date}",
     disclaimer:
@@ -353,7 +355,7 @@ export const en = {
     countryHint: "Where searches look. A scanned box is looked up in every country.",
     aiTitle: "AI model",
     aiIntro:
-      "Bring your own model. Calls go from this browser to your provider: there is no server of ours.",
+      "Bring your own model. Calls go from this browser to your provider: there is no server of ours. The provider receives what you ask, the names and documents of the medicines concerned, and the photos you have it read.",
     provider: "Provider",
     customTab: "Local / custom",
     providerTab: "Provider",
@@ -422,7 +424,7 @@ export const en = {
     sources: "Sources",
     backupTitle: "Your data",
     backupIntro:
-      "Profiles, cabinets, treatments and history stay in this browser (IndexedDB). Nothing is sent anywhere, except the leaflet text sent to your AI provider when you use the AI.",
+      "Profiles, cabinets, treatments and history are kept in this browser (IndexedDB) and are not sent. When you use the AI, your provider receives your questions and the last answers, the names and leaflets of the medicines concerned, and the photo of a box you have it read; a model on your own computer keeps them there. A search that covers the United States, a US leaflet or an unknown US code is asked of openFDA.",
     exportBackup: "Export a backup",
     importBackup: "Restore a backup",
     restored: "Backup restored.",

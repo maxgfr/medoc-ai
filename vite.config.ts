@@ -61,7 +61,7 @@ export const CSP = [
 ].join("; ");
 
 const DESCRIPTION =
-  "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. Bring your own model; your data stays on your device.";
+  "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. What you keep stays in your browser; what you ask the AI goes to the provider you choose.";
 
 /** The CSP and the page's meta tags, in the build only. */
 function head(): Plugin {

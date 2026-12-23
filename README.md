@@ -1,6 +1,6 @@
 # Medoc
 
-Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, and ask an AI about them. It is a PWA that runs in your browser and works offline. You bring your own model, and everything you enter stays on your device.
+Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, and ask an AI about them. It is a PWA that runs in your browser and works offline. You bring your own model. Your cabinet, treatments and history are stored in your browser; what you ask the AI goes to the provider you choose ([what leaves your device](#what-leaves-your-device)).
 
 **→ [maxgfr.github.io/medoc-ai](https://maxgfr.github.io/medoc-ai/)** · French and English · successor of [medoc](https://github.com/maxgfr/medoc)
 
@@ -21,6 +21,22 @@ Scan a medicine box, read its official leaflet, keep your medicine cabinet and t
   - Every answer cites the sections it relies on; a citation opens that section of the leaflet, and a citation of a section the model was not given is dropped.
   - You can use OpenAI, Anthropic, Google, Mistral, any OpenAI-compatible provider, or a local server (Ollama, LM Studio).
 - **Status**: the app says whether it is the latest version (and offers the new one when there is one) and whether each country's data is current, on the home screen, in More and in Settings.
+
+## What leaves your device
+
+There is no server of ours and no analytics. Profiles, boxes, treatments and recorded doses are kept in your browser (IndexedDB) and are never sent. These are:
+
+| When you…                                                    | What is sent                                                                                                              | To                     |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| summarize a leaflet                                          | the medicine's name and the text of its documents                                                                         | your AI provider       |
+| ask a question                                               | the question, the last four questions and answers of that conversation, the medicine's name and the text of its documents | your AI provider       |
+| check interactions                                           | the names of the medicines compared (not whose they are) and the text of their documents                                  | your AI provider       |
+| have a photo of a box read by the AI                         | the photo, made smaller. A photo in which the app finds a barcode is read on your device and not sent                     | your AI provider       |
+| submit a search that covers the United States                | the words searched, or the name read on a photo                                                                           | openFDA                |
+| open a US leaflet, or scan a US pack the index does not have | the reference of the label, or the pack code                                                                              | openFDA                |
+| set up or use the AI                                         | nothing about you: the list of models is downloaded                                                                       | models.dev, OpenRouter |
+
+Every AI call goes straight from your browser with your key, and falls under your provider's terms. With a model that runs on your own computer (Ollama, LM Studio), it stays there. The medicine index itself is downloaded from this site, on GitHub Pages.
 
 ## Countries and data
 

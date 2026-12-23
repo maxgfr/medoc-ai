@@ -2,7 +2,7 @@
   "name": "medoc-ai",
   "version": "1.0.0",
   "private": true,
-  "description": "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. Bring your own model; your data stays on your device.",
+  "description": "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. What you keep stays in your browser; what you ask the AI goes to the provider you choose.",
   "license": "MIT",
   "type": "module",
   "scripts": {

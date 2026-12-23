@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { CATALOGS, type Catalog, createTranslator, detectLocale, type Message } from "./index";
+import {
+  CATALOGS,
+  type Catalog,
+  createTranslator,
+  detectLocale,
+  LOCALES,
+  type Locale,
+  lookup,
+  type Message,
+} from "./index";
 
 function flatten(catalog: Catalog): Map<string, Message> {
   const out = new Map<string, Message>();
@@ -35,6 +44,29 @@ describe("catalogs", () => {
       for (const [key, m] of flatten(c))
         for (const s of typeof m === "string" ? [m] : [m.one, m.other])
           expect([key, s.trim().length > 0]).toEqual([key, true]);
+  });
+
+  test("what goes to the AI provider or to openFDA is said, in every language", () => {
+    const said: Record<Locale, Record<string, RegExp[]>> = {
+      en: {
+        "settings.backupIntro": [/questions/, /names/, /photo/, /openFDA/],
+        "settings.aiIntro": [/what you ask/, /names/, /photos/],
+        "scan.photoHint": [/photo is sent/],
+        "inter.intro": [/names .* are sent/],
+        "ai.askSent": [/question .* sent/],
+      },
+      fr: {
+        "settings.backupIntro": [/questions/, /noms/, /photo/, /openFDA/],
+        "settings.aiIntro": [/ce que vous demandez/, /noms/, /photos/],
+        "scan.photoHint": [/photo est envoyée/],
+        "inter.intro": [/noms .* sont envoyés/],
+        "ai.askSent": [/question .* envoyées/],
+      },
+    };
+    for (const locale of LOCALES)
+      for (const [key, patterns] of Object.entries(said[locale]))
+        for (const p of patterns)
+          expect(`${locale} ${key}: ${lookup(CATALOGS[locale], key)}`).toMatch(p);
   });
 
   test("plurals and numbers follow the language", () => {

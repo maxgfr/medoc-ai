@@ -87,7 +87,7 @@ export const fr = {
       "Le PZN {pzn} n'est pas dans les données ouvertes allemandes, qui ne couvrent qu'une partie des médicaments (le registre complet du BfArM ne peut pas être redistribué).",
     photo: "Lire la boîte avec l'IA",
     photoHint:
-      "Pas de code lisible ? Photographiez la boîte : votre modèle lit le nom, et vous choisissez le bon médicament.",
+      "Pas de code lisible ? Photographiez la boîte : votre modèle lit le nom, et vous choisissez le bon médicament. La photo est envoyée à votre fournisseur d'IA.",
     photoNeedsAi: "Configurez un modèle d'IA dans les Réglages pour lire une boîte en photo.",
     reading: "Lecture de la boîte…",
     candidates: "Lequel est-ce ?",
@@ -296,7 +296,7 @@ export const fr = {
   inter: {
     title: "Interactions",
     intro:
-      "Votre modèle lit les rubriques contre-indications et interactions des documents officiels de chaque médicament de {name}, et liste ce qu'elles disent de leur prise ensemble.",
+      "Votre modèle lit les rubriques contre-indications et interactions des documents officiels de chaque médicament de {name}, et liste ce qu'elles disent de leur prise ensemble. Les noms de ces médicaments sont envoyés à votre fournisseur d'IA avec les documents.",
     run: "Vérifier les interactions",
     running: "Lecture de {count} documents…",
     needTwo: "Ajoutez d'abord au moins deux médicaments (armoire ou traitements) à ce profil.",
@@ -339,6 +339,8 @@ export const fr = {
     truncated: "Les documents étaient trop longs pour le modèle : seule une partie a été lue.",
     askPlaceholder: "Puis-je le prendre avec de l'ibuprofène ? Enceinte ?",
     ask: "Demander",
+    askSent:
+      "Votre question et les dernières réponses de cette conversation sont envoyées à votre fournisseur d'IA, avec le nom et les documents de ce médicament.",
     notFound: "Absent des documents",
     cached: "Réponse enregistrée le {date}",
     disclaimer:
@@ -365,7 +367,7 @@ export const fr = {
       "Là où cherchent les recherches. Une boîte scannée est cherchée dans tous les pays.",
     aiTitle: "Modèle d'IA",
     aiIntro:
-      "Apportez votre propre modèle. Les appels partent de ce navigateur vers votre fournisseur : il n'y a pas de serveur à nous.",
+      "Apportez votre propre modèle. Les appels partent de ce navigateur vers votre fournisseur : il n'y a pas de serveur à nous. Le fournisseur reçoit ce que vous demandez, les noms et les documents des médicaments concernés, et les photos que vous lui faites lire.",
     provider: "Fournisseur",
     customTab: "Local / personnalisé",
     providerTab: "Fournisseur",
@@ -435,7 +437,7 @@ export const fr = {
     sources: "Sources",
     backupTitle: "Vos données",
     backupIntro:
-      "Profils, armoires, traitements et historique restent dans ce navigateur (IndexedDB). Rien n'est envoyé ailleurs, sauf le texte des notices envoyé à votre fournisseur d'IA quand vous l'utilisez.",
+      "Profils, armoires, traitements et historique sont gardés dans ce navigateur (IndexedDB) et ne sont pas envoyés. Quand vous utilisez l'IA, votre fournisseur reçoit vos questions et les dernières réponses, les noms et les notices des médicaments concernés, et la photo de la boîte que vous lui faites lire ; un modèle sur votre propre ordinateur les garde chez vous. Une recherche qui couvre les États-Unis, une notice américaine ou un code américain inconnu sont demandés à openFDA.",
     exportBackup: "Exporter une sauvegarde",
     importBackup: "Restaurer une sauvegarde",
     restored: "Sauvegarde restaurée.",
