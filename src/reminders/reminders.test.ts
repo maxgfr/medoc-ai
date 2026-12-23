@@ -237,3 +237,26 @@ describe("calendar file", () => {
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 });
+
+test("the night the clocks go forward, the next dose is the one that comes first", () => {
+  const tz = process.env.TZ;
+  process.env.TZ = "Europe/Paris";
+  try {
+    const night: Treatment = {
+      ...base,
+      start: "2026-03-01",
+      doses: [
+        { time: "02:45", amount: "1", unit: "x" }, // Does not exist that night: due at 03:45.
+        { time: "03:15", amount: "1", unit: "x" },
+      ],
+    };
+    const now = new Date("2026-03-29T01:58:00");
+    expect(now.getTimezoneOffset()).toBe(-60);
+    expect(nextDose([night], [], now)?.time).toBe("03:15");
+    expect(nextDose([night], [], new Date("2026-03-29T03:20:00"))?.time).toBe("02:45");
+    expect(nextDose([night], [], new Date("2026-03-28T01:58:00"))?.time).toBe("02:45");
+  } finally {
+    // Assigning undefined would write the word: the timezone of the other tests is set back.
+    process.env.TZ = tz ?? "UTC";
+  }
+});

@@ -101,6 +101,13 @@ export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string)
   );
 }
 
+/**
+ * When a dose is due. The night the clocks go forward, an hour that does not exist is the one
+ * after it: 02:45 comes after 03:15, so doses are compared by this and not by what is written.
+ */
+export const doseAt = (d: Pick<DueDose, "date" | "time">): Date =>
+  new Date(`${d.date}T${d.time}:00`);
+
 /** The next dose not yet recorded, today or within a week. */
 export function nextDose(
   treatments: Treatment[],
@@ -109,12 +116,12 @@ export function nextDose(
 ): (DueDose & { at: Date }) | null {
   const today = localDay(now);
   for (let i = 0; i < 8; i++) {
-    const day = addDays(today, i);
-    for (const d of dosesOn(treatments, intakes, day)) {
-      if (d.intake) continue;
-      const at = new Date(`${day}T${d.time}:00`);
-      if (at.getTime() > now.getTime()) return { ...d, at };
-    }
+    const [next] = dosesOn(treatments, intakes, addDays(today, i))
+      .filter((d) => !d.intake)
+      .map((d) => ({ ...d, at: doseAt(d) }))
+      .filter((d) => d.at.getTime() > now.getTime())
+      .sort((a, b) => a.at.getTime() - b.at.getTime());
+    if (next) return next;
   }
   return null;
 }
@@ -131,7 +138,7 @@ export function dosesBetween(
   for (let day = localDay(from); day <= last; day = addDays(day, 1)) {
     for (const d of dosesOn(treatments, intakes, day)) {
       if (d.intake) continue;
-      const at = new Date(`${day}T${d.time}:00`).getTime();
+      const at = doseAt(d).getTime();
       if (at > from.getTime() && at <= to.getTime()) out.push(d);
     }
   }

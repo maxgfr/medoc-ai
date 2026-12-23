@@ -7,6 +7,7 @@ import { useLocale, useT } from "../i18n/react";
 import {
   addDays,
   type DueDose,
+  doseAt,
   dosesOn,
   localDay,
   nextDose,
@@ -28,7 +29,6 @@ export function Today({ date }: { date?: string }) {
   const [unsaved, setUnsaved] = useState(false);
   /** `intakes` is null when they could not be read: nothing can be said of a dose then. */
   const [loaded, setLoaded] = useState<{ day: string; intakes: Intake[] | null } | null>(null);
-  const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
   const read = (d: string) => intakesOn(d).catch(() => null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again each minute and on return to the page, as another tab may have recorded a dose.
@@ -116,7 +116,8 @@ export function Today({ date }: { date?: string }) {
       ) : doses.length ? (
         <ul className="grid gap-2">
           {doses.map((d) => {
-            const late = !d.intake && (day < today || (day === today && d.time < nowTime));
+            // Late once the minute it is due in is over.
+            const late = !d.intake && now.getTime() - doseAt(d).getTime() >= 60_000;
             return (
               <li
                 key={`${d.treatment.id}-${d.time}-${d.sameTime?.n ?? 1}`}
