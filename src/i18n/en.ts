@@ -254,6 +254,8 @@ export const en = {
     skipped: "Skipped",
     undo: "Undo",
     nothing: "Nothing planned this day.",
+    unread:
+      "What was already taken could not be read from this browser's storage. Do not rely on this page to decide whether to take a dose.",
     next: "Next: {name} at {time}",
     prevDay: "Previous day",
     nextDay: "Next day",

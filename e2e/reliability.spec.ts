@@ -129,6 +129,33 @@ test("a dose one person took does not count for the person the treatment is give
   await expect(page.getByRole("button", { name: "Annuler" })).toHaveCount(0);
 });
 
+test("a history that cannot be read is said, and no dose is shown as due", async ({ page }) => {
+  await plan(page, "60234100", ["08:00"]);
+  await page.goto("./#/today");
+  await page.getByRole("button", { name: "Pris" }).click();
+  await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible();
+  await page.evaluate(() => {
+    const real = IDBIndex.prototype.getAll;
+    const w = window as unknown as { readable: boolean };
+    IDBIndex.prototype.getAll = function (this: IDBIndex, ...args: []) {
+      if (!w.readable) throw new DOMException("Blocked", "UnknownError");
+      return real.apply(this, args);
+    };
+  });
+  const unread = page.getByText(/^Ce qui a déjà été pris n'a pas pu être lu/);
+  await page.goto("./#/");
+  await expect(unread).toBeVisible();
+  await expect(page.getByText("Aucune prise prévue aujourd'hui.")).toHaveCount(0);
+  await page.goto("./#/today");
+  await expect(unread).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pris" })).toHaveCount(0);
+
+  await page.evaluate(() => Object.assign(window, { readable: true }));
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible();
+  await expect(unread).toHaveCount(0);
+});
+
 test("a slow answer to an earlier search does not replace the results on screen", async ({
   page,
 }) => {

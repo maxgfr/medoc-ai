@@ -264,6 +264,8 @@ export const fr = {
     skipped: "Sautée",
     undo: "Annuler",
     nothing: "Rien de prévu ce jour-là.",
+    unread:
+      "Ce qui a déjà été pris n'a pas pu être lu dans le stockage de ce navigateur. Ne vous fiez pas à cette page pour décider de prendre une dose.",
     next: "Prochaine : {name} à {time}",
     prevDay: "Jour précédent",
     nextDay: "Jour suivant",

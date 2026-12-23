@@ -7,7 +7,7 @@ import { useLocale, useT } from "../i18n/react";
 import { dosesOn } from "../reminders/schedule";
 import { ConcernRow } from "./Alerts";
 import { useLoad } from "./hooks";
-import { Badge, Icon } from "./kit";
+import { Badge, Icon, Notice } from "./kit";
 import { go, href } from "./router";
 import { StatusLine } from "./Status";
 import { useApp, useMine } from "./state";
@@ -123,9 +123,11 @@ export function Home() {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : intakes.status === "error" ? (
+            <Notice tone="error">{t("today.unread")}</Notice>
+          ) : intakes.status === "ready" ? (
             <p className="text-sm text-stone-500">{t("home.noDoses")}</p>
-          )}
+          ) : null}
         </section>
       ) : null}
 

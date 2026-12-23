@@ -26,10 +26,11 @@ export function Today({ date }: { date?: string }) {
   const today = localDay(now);
   const day = date ?? today;
   const [unsaved, setUnsaved] = useState(false);
-  const [loaded, setLoaded] = useState<{ day: string; intakes: Intake[] } | null>(null);
+  /** `intakes` is null when they could not be read: nothing can be said of a dose then. */
+  const [loaded, setLoaded] = useState<{ day: string; intakes: Intake[] | null } | null>(null);
   const nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-  const read = (d: string) => intakesOn(d).catch((): Intake[] => []);
+  const read = (d: string) => intakesOn(d).catch(() => null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again each minute and on return to the page, as another tab may have recorded a dose.
   useEffect(() => {
     let live = true;
@@ -60,8 +61,9 @@ export function Today({ date }: { date?: string }) {
   }
 
   const ready = loaded?.day === day;
-  const doses = ready ? dosesOn(treatments, loaded.intakes, day) : [];
-  const upcoming = ready && day === today ? nextDose(treatments, loaded.intakes, now) : null;
+  const intakes = ready ? loaded.intakes : null;
+  const doses = intakes ? dosesOn(treatments, intakes, day) : [];
+  const upcoming = intakes && day === today ? nextDose(treatments, intakes, now) : null;
 
   return (
     <div className="grid gap-4">
@@ -100,6 +102,17 @@ export function Today({ date }: { date?: string }) {
       ) : null}
       {!ready ? (
         <Spinner />
+      ) : !intakes ? (
+        <Notice tone="error">
+          {t("today.unread")}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void read(day).then((again) => setLoaded({ day, intakes: again }))}
+          >
+            {t("common.retry")}
+          </button>
+        </Notice>
       ) : doses.length ? (
         <ul className="grid gap-2">
           {doses.map((d) => {

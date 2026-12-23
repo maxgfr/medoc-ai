@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 import { everyMinute } from "../app/clock";
 import { getKv, intakesOn, setKv } from "../db/db";
+import type { Intake } from "../db/model";
 import { useT } from "../i18n/react";
 import { useApp } from "../ui/state";
 import { dosesBetween, localDay } from "./schedule";
@@ -44,9 +45,16 @@ export function useInAppReminders(): void {
       const from = new Date(Math.max(done.current, now.getTime() - LATE_MS));
       done.current = now.getTime();
       if (!dosesBetween(treatments, [], from, now).length) return;
-      if (!(await getKv<boolean>(REMINDERS_KEY))) return;
-      const days = [...new Set([localDay(from), localDay(now)])];
-      const intakes = (await Promise.all(days.map(intakesOn))).flat();
+      let intakes: Intake[];
+      try {
+        if (!(await getKv<boolean>(REMINDERS_KEY))) return;
+        const days = [...new Set([localDay(from), localDay(now)])];
+        intakes = (await Promise.all(days.map(intakesOn))).flat();
+      } catch (err) {
+        // The storage did not answer: these doses are looked at again in a minute, not forgotten.
+        done.current = Math.min(done.current, from.getTime());
+        throw err;
+      }
       for (const dose of dosesBetween(treatments, intakes, from, now)) {
         const who = profiles.find((p) => p.id === dose.treatment.profileId)?.name;
         await notify(
