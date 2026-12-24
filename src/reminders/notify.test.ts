@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { setKv } from "../db/db";
 import type { Treatment } from "../db/model";
 import { createTranslator } from "../i18n";
-import { REMINDERS_KEY, remindersActive, remindOf } from "./notify";
+import { notify, REMINDERS_KEY, remindersActive, remindOf } from "./notify";
 import { dosesOn } from "./schedule";
 
 const { Notification: before } = globalThis;
@@ -62,4 +62,9 @@ test("reminders the browser no longer allows are not said to be on", async () =>
   Object.assign(globalThis, { Notification: { permission: "granted" } });
   await setKv(REMINDERS_KEY, false);
   expect(await remindersActive()).toBe(false);
+});
+
+test("a notification the browser does not allow is not taken for shown", async () => {
+  Object.assign(globalThis, { Notification: { permission: "denied" } });
+  expect(await notify("title", "body", "tag").catch(() => "refused")).toBe("refused");
 });

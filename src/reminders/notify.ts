@@ -26,8 +26,10 @@ export async function remindersActive(): Promise<boolean> {
   );
 }
 
+/** Throws when it cannot be shown: what it told of is then not known to the person. */
 export async function notify(title: string, body: string, tag: string): Promise<void> {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  if (typeof Notification === "undefined" || Notification.permission !== "granted")
+    throw new Error("Notifications are not allowed");
   const reg = await navigator.serviceWorker?.getRegistration();
   const options = { body, tag, icon: "./icon.svg", badge: "./icon.svg" };
   if (reg) await reg.showNotification(title, options);
