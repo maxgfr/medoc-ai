@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { fakeModel, offlineData } from "./helpers";
+import { fakeModel, inFrench, offlineData } from "./helpers";
 
-test.use({ locale: "fr-FR", viewport: { width: 390, height: 844 } });
+test.use({ ...inFrench, viewport: { width: 390, height: 844 } });
 
 test.beforeEach(async ({ page }) => {
   await offlineData(page);

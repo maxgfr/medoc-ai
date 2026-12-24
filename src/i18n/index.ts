@@ -82,14 +82,9 @@ export function isLocale(v: unknown): v is Locale {
   return LOCALES.some((l) => l === v);
 }
 
-/** The stored choice, else the device's first language we have, else English. */
-export function detectLocale(stored: string | null, languages: readonly string[]): Locale {
-  if (isLocale(stored)) return stored;
-  for (const tag of languages) {
-    const base = tag.toLowerCase().split("-")[0];
-    if (isLocale(base)) return base;
-  }
-  return "en";
+/** The stored choice, else English: the device's own language is not followed. */
+export function initialLocale(stored: string | null): Locale {
+  return isLocale(stored) ? stored : "en";
 }
 
 const DATE_STYLES: Record<"short" | "long" | "time", Intl.DateTimeFormatOptions> = {

@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fakeModel, offlineData, startToday } from "./helpers";
+import { fakeModel, inFrench, offlineData, startToday } from "./helpers";
 
 test.use({
-  locale: "fr-FR",
+  ...inFrench,
   timezoneId: "Europe/Paris",
   viewport: { width: 360, height: 740 },
   serviceWorkers: "block",
@@ -510,7 +510,8 @@ test("a browser that blocks site data still opens the app and its leaflets", asy
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("./#/med/fr/60234100");
   await expect(page.getByRole("heading", { name: /DOLIPRANE 1000 mg/ })).toBeVisible();
-  await page.getByRole("tab", { name: "Notice" }).click();
+  // In English: no choice can be read here.
+  await page.getByRole("tab", { name: "Leaflet" }).click();
   await expect(page.locator("#sec-rcp-4\\.5")).toBeVisible();
   for (const to of ["settings", "today", "alerts"]) await page.goto(`./#/${to}`);
   await expect(page.getByRole("main")).toBeVisible();

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fakeModel, offlineData, startToday } from "./helpers";
+import { fakeModel, inFrench, offlineData, startToday } from "./helpers";
 
-test.use({ locale: "fr-FR", viewport: { width: 390, height: 844 } });
+test.use({ ...inFrench, viewport: { width: 390, height: 844 } });
 
 test.beforeEach(async ({ page }) => {
   await offlineData(page);
@@ -166,6 +166,19 @@ test("the app says it is the latest version, or that a new one is out", async ({
   await page.getByRole("button", { name: "Vérifier maintenant" }).click();
   await expect(page.getByText("Une nouvelle version de Medoc est disponible.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Passer à la 9.9.9 (abcdef0)" })).toBeVisible();
+});
+
+test.describe("a French browser where nothing was picked", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("the app opens in English, and in French once it is picked", async ({ page }) => {
+    await page.goto("./#/");
+    await expect(page.getByText("Scan a box", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("medoc-ai:locale"))).toBeNull();
+    await page.getByRole("button", { name: "Passer en français" }).click();
+    await page.reload();
+    await expect(page.getByText("Scanner une boîte", { exact: true })).toBeVisible();
+  });
 });
 
 test("English interface, from the header or Settings", async ({ page }) => {

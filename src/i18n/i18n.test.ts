@@ -3,7 +3,7 @@ import {
   CATALOGS,
   type Catalog,
   createTranslator,
-  detectLocale,
+  initialLocale,
   LOCALES,
   type Locale,
   lookup,
@@ -78,9 +78,10 @@ describe("catalogs", () => {
     expect(createTranslator("en")("home.alerts", { count: 2 })).toBe("2 things need attention");
   });
 
-  test("locale: stored choice, then device languages, then English", () => {
-    expect(detectLocale("en", ["fr-FR"])).toBe("en");
-    expect(detectLocale(null, ["fr-CA", "en"])).toBe("fr");
-    expect(detectLocale(null, ["de-DE"])).toBe("en");
+  test("locale: the stored choice, else English", () => {
+    expect(initialLocale("fr")).toBe("fr");
+    expect(initialLocale("en")).toBe("en");
+    expect(initialLocale("de")).toBe("en");
+    expect(initialLocale(null)).toBe("en");
   });
 });

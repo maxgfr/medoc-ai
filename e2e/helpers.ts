@@ -4,6 +4,17 @@ import { expect, type Page } from "@playwright/test";
 
 const DATA = join(import.meta.dirname, ".data");
 
+/** A French browser on which French was picked: the app opens in English until then. */
+export const inFrench = {
+  locale: "fr-FR",
+  storageState: {
+    cookies: [],
+    origins: [
+      { origin: "http://localhost:4318", localStorage: [{ name: "medoc-ai:locale", value: "fr" }] },
+    ],
+  },
+};
+
 /** Serves the fixture index and keeps every outside request off the network. */
 export async function offlineData(page: Page): Promise<void> {
   await page.route(/\/data\/.+/, async (route) => {

@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { createTranslator, detectLocale, intlTag, type Locale, type Translate } from "./index";
+import { createTranslator, initialLocale, intlTag, type Locale, type Translate } from "./index";
 
 const STORAGE_KEY = "medoc-ai:locale";
 
@@ -29,9 +29,7 @@ interface I18nValue {
 const I18nContext = createContext<I18nValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() =>
-    detectLocale(readLocale(), navigator.languages ?? []),
-  );
+  const [locale, setLocaleState] = useState<Locale>(() => initialLocale(readLocale()));
   useEffect(() => {
     document.documentElement.lang = intlTag(locale);
   }, [locale]);
