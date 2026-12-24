@@ -88,6 +88,34 @@ test("a treatment given to someone else does not go on using the first person's 
   expect(await boxOf()).toBe("his");
 });
 
+test("changing a dose does not change what was recorded before", async () => {
+  const seen = async () =>
+    dosesOn(await allTreatments(), await intakesOn(today), today).map((d) => [
+      d.time,
+      d.amount,
+      d.unit,
+    ]);
+  const plan = (amount: string, time = "08:00") => ({
+    ...treatment,
+    doses: [{ time, amount, unit: "x" }],
+  });
+  await putTreatment(plan("1"));
+  // Recorded by an earlier version, without the amount.
+  await putIntake(taken);
+  await saveTreatment(plan("2"), today);
+  expect(await seen()).toEqual([["08:00", "1", "x"]]);
+  // Recorded now, with it.
+  await putIntake({ ...taken, amount: "2", unit: "x" });
+  await saveTreatment(plan("3"), today);
+  expect(await seen()).toEqual([["08:00", "2", "x"]]);
+  // At an hour the plan no longer has, too.
+  await saveTreatment(plan("3", "09:00"), today);
+  expect(await seen()).toEqual([
+    ["08:00", "2", "x"],
+    ["09:00", "3", "x"],
+  ]);
+});
+
 test("a dose recorded in a treatment an earlier version moved does not write over the first person's", () => {
   expect(recordId(treatment, today, "08:00", [taken])).toBe(taken.id);
   expect(recordId({ ...treatment, profileId: "bob" }, today, "08:00", [taken])).toBe(

@@ -151,6 +151,8 @@ export async function putTreatment(t: Treatment): Promise<void> {
  * Saves a treatment that was edited. Given to someone else, it becomes a new one, theirs
  * from today: what the first person recorded stays with them, under a treatment that is over.
  * So does their box: the form offers each person their own only.
+ *
+ * What an earlier version recorded has no amount: it takes the one the plan had until now.
  */
 export async function saveTreatment(
   edited: Treatment,
@@ -161,6 +163,14 @@ export async function saveTreatment(
     const treatments = tx.objectStore("treatments");
     const was = await treatments.get(edited.id);
     const next = { ...edited };
+    if (was) {
+      const intakes = tx.objectStore("intakes");
+      for (const i of await intakes.index("treatmentId").getAll(was.id)) {
+        const [dose, ...others] = was.doses.filter((d) => d.time === i.time);
+        if (i.amount === undefined && dose && !others.length)
+          await intakes.put({ ...i, amount: dose.amount, unit: dose.unit });
+      }
+    }
     if (was && was.profileId !== next.profileId && next.itemId) {
       const box = await tx.objectStore("items").get(next.itemId);
       if (box?.profileId !== next.profileId) delete next.itemId;

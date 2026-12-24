@@ -69,6 +69,9 @@ export const Intake = z.object({
   time: z.string(),
   status: z.enum(["taken", "skipped"]),
   at: z.string(),
+  /** The dose as it was planned then; missing in what an earlier version recorded. */
+  amount: z.string().optional(),
+  unit: z.string().optional(),
 });
 export type Intake = z.infer<typeof Intake>;
 

@@ -68,7 +68,8 @@ export function isDay(value: string): boolean {
  * Every dose of the day, by time, with what was recorded for it. A dose
  * recorded at a time the treatment no longer has (it was changed, stopped or
  * paused since) stays listed: someone who took it at 08:00 must see it when the
- * 09:00 one comes. What another person recorded is never theirs.
+ * 09:00 one comes. What another person recorded is never theirs. A recorded dose
+ * keeps the amount it was recorded with, whatever the treatment says now.
  */
 export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string): DueDose[] {
   const out: DueDose[] = [];
@@ -85,15 +86,17 @@ export function dosesOn(treatments: Treatment[], intakes: Intake[], day: string)
         treatment: t,
         date: day,
         time: d.time,
-        amount: d.amount,
-        unit: d.unit,
+        ...(intake?.amount !== undefined && of === 1
+          ? { amount: intake.amount, unit: intake.unit ?? "" }
+          : { amount: d.amount, unit: d.unit }),
         ...(intake ? { intake } : {}),
         ...(of > 1 ? { sameTime: { n, of } } : {}),
       });
     }
     for (const intake of recorded) {
       if (planned.some((d) => d.time === intake.time)) continue;
-      out.push({ treatment: t, date: day, time: intake.time, amount: "", unit: "", intake });
+      const { time, amount = "", unit = "" } = intake;
+      out.push({ treatment: t, date: day, time, amount, unit, intake });
     }
   }
   return out.sort(

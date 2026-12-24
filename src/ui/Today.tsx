@@ -53,6 +53,8 @@ export function Today({ date }: { date?: string }) {
             time: d.time,
             status,
             at: new Date().toISOString(),
+            amount: d.amount,
+            unit: d.unit,
           }),
     );
     setUnsaved(!ok);
