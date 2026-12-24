@@ -107,3 +107,7 @@ export function concerns(
   };
   return out.sort((a, b) => weight[a.kind] - weight[b.kind] || a.name.localeCompare(b.name));
 }
+
+/** The box is under one of these alerts. They name one box of each medicine, not every one. */
+export const withAlert = (item: Item, list: Concern[]): boolean =>
+  list.some((c) => Boolean(c.alert) && c.medId === item.medId && c.country === item.country);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expiryState } from "../alerts/match";
+import { expiryState, withAlert } from "../alerts/match";
 import { countryModule } from "../countries/registry";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
@@ -17,7 +17,7 @@ export function Cabinet() {
   const { items, concerns } = useMine();
   const [filter, setFilter] = useState<Filter>("all");
   const today = localDay(new Date());
-  const alerted = new Set(concerns.filter((c) => c.alert).map((c) => c.itemId));
+  const alerted = new Set(items.filter((i) => withAlert(i, concerns)).map((i) => i.id));
 
   const shown = items
     .filter((i) => {

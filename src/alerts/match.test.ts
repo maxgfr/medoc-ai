@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Alert } from "../../shared/schema";
 import type { Item } from "../db/model";
-import { concerns, expiryState, unchecked } from "./match";
+import { concerns, expiryState, unchecked, withAlert } from "./match";
 
 const item = (over: Partial<Item>): Item => ({
   id: "i1",
@@ -42,6 +42,19 @@ describe("concerns", () => {
     );
     expect(out.map((c) => c.kind)).toEqual(["shortage", "expired"]);
     expect(out[0]?.alert?.id).toBe("a1");
+  });
+
+  test("every box of a medicine under a shortage is a box with an alert", () => {
+    const boxes = [
+      item({}),
+      item({ id: "i2", lot: "B" }),
+      item({ id: "i3", medId: "60234100", expiry: "2026-10-01" }),
+    ];
+    const shortage: Alert = { id: "a1", medIds: ["63922956"], kind: "shortage", title: "Rupture" };
+    const out = concerns(boxes, [], { fr: [shortage] }, "2026-10-28");
+    // Told once, whatever the number of boxes.
+    expect(out.map((c) => c.kind)).toEqual(["shortage", "expired"]);
+    expect(boxes.filter((b) => withAlert(b, out)).map((b) => b.id)).toEqual(["i1", "i2"]);
   });
 
   test("the countries of the boxes in use whose alerts were not read, and no other", () => {
