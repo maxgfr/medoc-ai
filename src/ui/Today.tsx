@@ -57,7 +57,9 @@ export function Today({ date }: { date?: string }) {
     );
     setUnsaved(!ok);
     // The list stays in place while it is read again: no spinner under the finger.
-    setLoaded({ day: d.date, intakes: await read(d.date) });
+    const intakes = await read(d.date);
+    // Another day may have been opened meanwhile: it stays.
+    setLoaded((shown) => (shown?.day === d.date ? { day: d.date, intakes } : shown));
   }
 
   const ready = loaded?.day === day;

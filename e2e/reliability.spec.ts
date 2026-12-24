@@ -568,3 +568,31 @@ test("the skip link goes to the content and stays on the page", async ({ page })
   await expect(page.locator("#main")).toBeFocused();
   await expect(page).toHaveURL(/#\/settings$/);
 });
+
+test("the day chosen while a dose is being written is shown", async ({ page }) => {
+  await plan(page, "60234100", ["08:00"]);
+  await page.goto("./#/today");
+  await expect(page.getByRole("button", { name: "Pris" })).toBeVisible();
+  // The storage is busy for a moment, as with a write of another tab.
+  await page.evaluate(async () => {
+    const name = (await indexedDB.databases())[0]?.name ?? "";
+    const db = await new Promise<IDBDatabase>((done) => {
+      const open = indexedDB.open(name);
+      open.onsuccess = () => done(open.result);
+    });
+    const store = db.transaction("intakes", "readwrite").objectStore("intakes");
+    const until = Date.now() + 1500;
+    const keep = () => {
+      if (Date.now() < until) store.count().onsuccess = keep;
+      else db.close();
+    };
+    keep();
+  });
+  await page.getByRole("button", { name: "Pris" }).click();
+  await page.getByRole("button", { name: "Jour suivant" }).click();
+  // The next day has its own dose, not recorded yet.
+  await page.waitForTimeout(2500);
+  await expect(page.getByRole("button", { name: "Pris" })).toBeVisible();
+  await page.getByRole("button", { name: "Jour précédent" }).click();
+  await expect(page.getByText("Pris", { exact: true })).toBeVisible();
+});
