@@ -596,3 +596,58 @@ test("the day chosen while a dose is being written is shown", async ({ page }) =
   await page.getByRole("button", { name: "Jour précédent" }).click();
   await expect(page.getByText("Pris", { exact: true })).toBeVisible();
 });
+
+test("of two boxes in view, a frame that reads only one keeps the choice", async ({ page }) => {
+  await page.addInitScript(() => {
+    const L = "0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011";
+    const left = L.split(" ");
+    const right = left.map((c) => c.replace(/./g, (b) => (b === "0" ? "1" : "0")));
+    const even = right.map((c) => [...c].reverse().join(""));
+    const parity = "LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL".split(
+      " ",
+    );
+    const bars = (ean: string) => {
+      const [first = 0, ...d] = [...ean].map(Number);
+      const start = d.slice(0, 6).map((n, i) => (parity[first]?.[i] === "G" ? even : left)[n]);
+      return `101${start.join("")}01010${d
+        .slice(6)
+        .map((n) => right[n])
+        .join("")}101`;
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const show = { codes: [] as string[] };
+    setInterval(() => {
+      const c = canvas.getContext("2d");
+      if (!c) return;
+      c.fillStyle = "white";
+      c.fillRect(0, 0, 1280, 720);
+      c.fillStyle = "black";
+      for (const [row, code] of show.codes.entries())
+        for (const [i, bar] of [...bars(code)].entries())
+          if (bar === "1") c.fillRect(300 + i * 5, 80 + row * 330, 5, 230);
+    }, 50);
+    Object.assign(window, { show });
+    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream();
+  });
+  const show = (codes: string[]) =>
+    page.evaluate((c) => {
+      (window as unknown as { show: { codes: string[] } }).show.codes = c;
+    }, codes);
+  await page.goto("./#/scan");
+  await show(["3400935955838", "3400955661146"]);
+  await expect(page.getByRole("link", { name: /BREVIBLOC/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /DOLIPRANE/ })).toBeVisible();
+
+  await show(["3400935955838"]);
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/#\/scan$/);
+  await expect(page.getByRole("link", { name: /BREVIBLOC/ })).toBeVisible();
+
+  // Out of view for a while, then alone: it is the one box to open.
+  await show([]);
+  await page.waitForTimeout(3500);
+  await show(["3400935955838"]);
+  await expect(page.getByRole("heading", { name: /DOLIPRANE/ })).toBeVisible();
+});

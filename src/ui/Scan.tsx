@@ -167,7 +167,7 @@ export function Scan() {
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let last = "";
+    let last: string[] = [];
     let empty = 0;
     void (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -201,13 +201,12 @@ export function Scan() {
           if (!handled.current && v.readyState >= 2) {
             try {
               const raws = await detectIn(v);
-              const seen = raws.join("\n");
               // Out of view for two seconds: shown again, the box is looked up again.
-              empty = seen ? 0 : empty + 1;
-              if (empty > 8) last = "";
-              // The same box still in view: its answer is already on screen.
-              if (seen && seen !== last && !handled.current) {
-                last = seen;
+              empty = raws.length ? 0 : empty + 1;
+              if (empty > 8) last = [];
+              // The same boxes, or only some of them, still in view: their answer is on screen.
+              if (raws.some((raw) => !last.includes(raw)) && !handled.current) {
+                last = raws;
                 handled.current = true;
                 navigator.vibrate?.(60);
                 await lookup(raws);
