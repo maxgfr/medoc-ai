@@ -179,6 +179,24 @@ test.describe("a French browser where nothing was picked", () => {
     await page.reload();
     await expect(page.getByText("Scanner une boîte", { exact: true })).toBeVisible();
   });
+
+  test("the French page opens the app in French for that visit, and a language picked there wins", async ({
+    page,
+  }) => {
+    const html = page.locator("html");
+    await page.goto("./about/fr/index.html");
+    await page.getByRole("link", { name: "Ouvrir Medoc" }).click();
+    await expect(html).toHaveAttribute("lang", "fr-FR");
+    expect(await page.evaluate(() => localStorage.getItem("medoc-ai:locale"))).toBeNull();
+    await page.goto("./?lang=fr&kept=1");
+    await expect(html).toHaveAttribute("lang", "fr-FR");
+    await page.getByRole("button", { name: "Switch to English" }).click();
+    await expect(page).toHaveURL(/\?kept=1/);
+    await page.reload();
+    await expect(html).toHaveAttribute("lang", "en-GB");
+    await page.goto("./?lang=xx");
+    await expect(html).toHaveAttribute("lang", "en-GB");
+  });
 });
 
 test("English interface, from the header or Settings", async ({ page }) => {

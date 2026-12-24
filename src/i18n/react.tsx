@@ -20,6 +20,17 @@ function writeLocale(l: Locale): void {
   }
 }
 
+/** `?lang=fr` in the address, as the French page links here: the language of this visit, never saved. */
+const askedLang = () => new URLSearchParams(location.search).get("lang");
+
+/** Takes `?lang=` out of the address: a language picked here wins over it, after a reload too. */
+function forgetAskedLang(): void {
+  const url = new URL(location.href);
+  if (!url.searchParams.has("lang")) return;
+  url.searchParams.delete("lang");
+  history.replaceState(history.state, "", url);
+}
+
 interface I18nValue {
   locale: Locale;
   t: Translate;
@@ -29,7 +40,7 @@ interface I18nValue {
 const I18nContext = createContext<I18nValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => initialLocale(readLocale()));
+  const [locale, setLocaleState] = useState<Locale>(() => initialLocale(askedLang(), readLocale()));
   useEffect(() => {
     document.documentElement.lang = intlTag(locale);
   }, [locale]);
@@ -38,6 +49,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       locale,
       t: createTranslator(locale),
       setLocale: (l) => {
+        forgetAskedLang();
         writeLocale(l);
         setLocaleState(l);
       },

@@ -78,10 +78,12 @@ describe("catalogs", () => {
     expect(createTranslator("en")("home.alerts", { count: 2 })).toBe("2 things need attention");
   });
 
-  test("locale: the stored choice, else English", () => {
-    expect(initialLocale("fr")).toBe("fr");
-    expect(initialLocale("en")).toBe("en");
-    expect(initialLocale("de")).toBe("en");
-    expect(initialLocale(null)).toBe("en");
+  test("locale: what the address asks for, else the stored choice, else English", () => {
+    expect(initialLocale(null, "fr")).toBe("fr");
+    expect(initialLocale(null, "en")).toBe("en");
+    expect(initialLocale(null, "de")).toBe("en");
+    expect(initialLocale(null, null)).toBe("en");
+    expect(initialLocale("fr", "en")).toBe("fr");
+    expect(initialLocale("de", "fr")).toBe("fr");
   });
 });

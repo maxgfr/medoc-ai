@@ -82,8 +82,9 @@ export function isLocale(v: unknown): v is Locale {
   return LOCALES.some((l) => l === v);
 }
 
-/** The stored choice, else English: the device's own language is not followed. */
-export function initialLocale(stored: string | null): Locale {
+/** What the address asks for, else the stored choice, else English: the device's own language is not followed. */
+export function initialLocale(asked: string | null, stored: string | null): Locale {
+  if (isLocale(asked)) return asked;
   return isLocale(stored) ? stored : "en";
 }
 
