@@ -143,13 +143,13 @@ export function firstDose(t: Treatment, now: Date): DueDose | null {
   return nextDose([t], [], new Date(Math.max(now.getTime(), before)));
 }
 
-/**
- * Late once the minute it is due in is over. A dose due before the treatment was written down
- * is not: nobody could have recorded it at its time.
- */
+/** Due before the treatment was written down: nobody could have recorded it at its time. */
+const beforePlan = (t: Treatment, d: Pick<DueDose, "date" | "time">): boolean =>
+  doseAt(d).getTime() < Date.parse(t.createdAt);
+
+/** Late once the minute it is due in is over, unless it is from before the treatment was written down. */
 export function isLate(d: DueDose, now: Date): boolean {
-  const at = doseAt(d).getTime();
-  return !d.intake && now.getTime() - at >= 60_000 && !(at < Date.parse(d.treatment.createdAt));
+  return !d.intake && now.getTime() - doseAt(d).getTime() >= 60_000 && !beforePlan(d.treatment, d);
 }
 
 /** The doses whose time came after `from` and up to `to`, not recorded: the ones to remind of now. */
@@ -171,7 +171,10 @@ export function dosesBetween(
   return out;
 }
 
-/** Share of the doses of the past days that were taken, for adherence. */
+/**
+ * Share of the doses of the past days that were taken, for adherence. A dose from before the
+ * treatment was written down was not missed: it counts only when it was recorded.
+ */
 export function adherence(
   treatments: Treatment[],
   intakes: Intake[],
@@ -184,7 +187,6 @@ export function adherence(
     const day = addDays(today, -i);
     for (const t of treatments) {
       if (!activeOn(t, day)) continue;
-      due += t.doses.length;
       // By day and not by time, so changing the hour of a dose keeps the days before it.
       // By record, too: one of them never counts for two doses.
       const done = new Set(
@@ -192,7 +194,10 @@ export function adherence(
           d.intake?.status === "taken" ? d.intake.id : [],
         ),
       ).size;
-      taken += Math.min(done, t.doses.length);
+      const planned = t.doses.filter((d) => !beforePlan(t, { date: day, time: d.time })).length;
+      const counted = Math.min(done, t.doses.length);
+      due += Math.max(planned, counted);
+      taken += counted;
     }
   }
   return { taken, due };

@@ -250,6 +250,23 @@ describe("a treatment written down in the evening", () => {
       true,
     );
   });
+
+  test("doses from before it was written down do not count as missed", () => {
+    const noon = new Date("2026-10-15T12:00:00").toISOString();
+    const t = plan(["08:00", "20:00"], { start: "2026-10-15", createdAt: noon });
+    const evening = intake("2026-10-15", "20:00");
+    expect(adherence([t], [evening], "2026-10-16")).toEqual({ taken: 1, due: 1 });
+    expect(adherence([t], [], "2026-10-16")).toEqual({ taken: 0, due: 1 });
+    // One recorded all the same counts, and so does every dose of the days after.
+    const morning = intake("2026-10-15", "08:00");
+    expect(adherence([t], [morning, evening], "2026-10-16")).toEqual({ taken: 2, due: 2 });
+    expect(adherence([t], [evening], "2026-10-17")).toEqual({ taken: 1, due: 3 });
+    // A plan that began before the app knew of it.
+    expect(adherence([{ ...t, start: "2026-10-01" }], [evening], "2026-10-16")).toEqual({
+      taken: 1,
+      due: 1,
+    });
+  });
 });
 
 test("a day is a real one", () => {
