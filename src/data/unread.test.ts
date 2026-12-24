@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { removeLocalDataset } from "../db/db";
+import { type LocalDataset, removeLocalDataset, saveLocalDataset } from "../db/db";
 import { alerts, forget, manifest, publishedCountries, searchCountries } from "./repo";
 
 const realFetch = globalThis.fetch;
@@ -24,6 +24,24 @@ afterAll(() => {
 test("alerts that cannot be read are not an empty list, and are read again", async () => {
   expect(await alerts("fr").catch(() => "unread")).toBe("unread");
   files["fr/alerts.json"] = [];
+  expect(await alerts("fr")).toEqual([]);
+});
+
+test("an index imported without its alert files does not silence the published alerts", async () => {
+  const published = [{ id: "a1", medIds: ["1"], kind: "shortage", title: "Rupture" }];
+  const dataset = { country: "fr", manifest: {}, search: [], alerts: [] } as unknown;
+  await saveLocalDataset(dataset as LocalDataset, [], {});
+  expect(await alerts("fr").catch(() => "unread")).toBe("unread");
+  files["fr/alerts.json"] = published;
+  expect(await alerts("fr")).toEqual(published as never);
+  // Its own ones when it has some.
+  const own = [{ ...published[0], id: "a2" }];
+  await saveLocalDataset({ ...(dataset as LocalDataset), alerts: own as never }, [], {});
+  expect(await alerts("fr")).toEqual(own as never);
+  // A country the site publishes nothing for has no other alerts to read.
+  forget();
+  await saveLocalDataset(dataset as LocalDataset, [], {});
+  globalThis.fetch = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
   expect(await alerts("fr")).toEqual([]);
 });
 

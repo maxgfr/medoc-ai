@@ -133,11 +133,20 @@ export async function medicine(country: CountryId, id: string): Promise<Medicine
   return shard[id];
 }
 
-/** Throws when they cannot be read: no alert is only said of a file that was read. */
+/**
+ * Throws when they cannot be read: no alert is only said of a file that was read. An index
+ * imported here without its alert files (only the medicines are required) says nothing of them:
+ * the published ones are read then, if the site has that country.
+ */
 export async function alerts(country: CountryId): Promise<Alert[]> {
   const local = await localDataset(country);
-  if (local) return local.alerts;
-  return once(`alerts:${country}`, () => getJson<Alert[]>(`${country}/alerts.json`));
+  if (local?.alerts.length) return local.alerts;
+  return once(`alerts:${country}`, () => getJson<Alert[]>(`${country}/alerts.json`)).catch(
+    (err: unknown) => {
+      if (local && err instanceof HttpError && err.status === 404) return [];
+      throw err;
+    },
+  );
 }
 
 export interface Hit {
