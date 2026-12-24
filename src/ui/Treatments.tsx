@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { db, getKv, kept, setKv } from "../db/db";
+import { db, kept, setKv } from "../db/db";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { treatmentsToIcs } from "../reminders/ics";
-import { askPermission, REMINDERS_KEY } from "../reminders/notify";
+import { askPermission, REMINDERS_KEY, remindersActive } from "../reminders/notify";
 import { adherence, hasSameTime, localDay } from "../reminders/schedule";
 import { useLoad } from "./hooks";
 import { Badge, Button, downloadFile, Empty, LinkButton, Notice, PageTitle } from "./kit";
@@ -17,11 +17,11 @@ export function Treatments() {
   const { treatments } = useMine();
   const today = localDay(new Date());
   const all = useLoad(async () => (await db()).getAll("intakes"), [treatments]);
-  const reminders = useLoad(() => getKv<boolean>(REMINDERS_KEY), []);
+  const reminders = useLoad(remindersActive, []);
   const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const [denied, setDenied] = useState(false);
-  const on = remindersOn ?? (reminders.status === "ready" ? Boolean(reminders.value) : false);
+  const on = remindersOn ?? (reminders.status === "ready" ? reminders.value : false);
 
   const current = treatments.filter((x) => !x.end || x.end >= today);
   const past = treatments.filter((x) => x.end && x.end < today);

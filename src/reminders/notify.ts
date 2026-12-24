@@ -14,6 +14,18 @@ import { type DueDose, dosesBetween, localDay } from "./schedule";
 
 export const REMINDERS_KEY = "reminders";
 
+/**
+ * Reminders were asked for here, and the browser still allows them: the permission can be taken
+ * back in its settings, or by the browser itself for a site not opened lately.
+ */
+export async function remindersActive(): Promise<boolean> {
+  return (
+    typeof Notification !== "undefined" &&
+    Notification.permission === "granted" &&
+    Boolean(await getKv<boolean>(REMINDERS_KEY))
+  );
+}
+
 export async function notify(title: string, body: string, tag: string): Promise<void> {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const reg = await navigator.serviceWorker?.getRegistration();

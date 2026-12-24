@@ -1,7 +1,9 @@
+import "fake-indexeddb/auto";
 import { afterAll, expect, test } from "bun:test";
+import { setKv } from "../db/db";
 import type { Treatment } from "../db/model";
 import { createTranslator } from "../i18n";
-import { remindOf } from "./notify";
+import { REMINDERS_KEY, remindersActive, remindOf } from "./notify";
 import { dosesOn } from "./schedule";
 
 const { Notification: before } = globalThis;
@@ -48,4 +50,16 @@ test("a reminder that cannot be shown costs no other dose its own, and is tried 
   expect(await remind()).toBe(true);
   expect(shown.filter((s) => s.includes("ONE"))).toHaveLength(1);
   expect(shown).toHaveLength(3);
+});
+
+test("reminders the browser no longer allows are not said to be on", async () => {
+  await setKv(REMINDERS_KEY, true);
+  Object.assign(globalThis, { Notification: { permission: "granted" } });
+  expect(await remindersActive()).toBe(true);
+  // Taken back in the settings of the browser, or by the browser for a site not used lately.
+  Object.assign(globalThis, { Notification: { permission: "default" } });
+  expect(await remindersActive()).toBe(false);
+  Object.assign(globalThis, { Notification: { permission: "granted" } });
+  await setKv(REMINDERS_KEY, false);
+  expect(await remindersActive()).toBe(false);
 });
