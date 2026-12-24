@@ -651,3 +651,38 @@ test("of two boxes in view, a frame that reads only one keeps the choice", async
   await show(["3400935955838"]);
   await expect(page.getByRole("heading", { name: /DOLIPRANE/ })).toBeVisible();
 });
+
+test("new alerts whose notification is refused are told about at the next opening", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const registration = {
+      showNotification: async (title: string) => {
+        if (!localStorage.getItem("shows"))
+          throw new TypeError("No active registration available.");
+        localStorage.setItem("shown", `${localStorage.getItem("shown") ?? ""}${title}|`);
+      },
+    };
+    Object.assign(window, { Notification: { permission: "granted" } });
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: { getRegistration: async () => registration, register: async () => registration },
+    });
+  });
+  await plan(page, "60234100", ["08:00"]);
+  await page.getByLabel(/Rappels quand l'app est ouverte/).click();
+  await expect(page.getByLabel(/Rappels quand l'app est ouverte/)).toBeChecked();
+  // This one is out of stock.
+  await plan(page, "63922956", ["08:00"]);
+  await page.goto("./#/alerts");
+  await expect(page.getByText("Rupture de stock").first()).toBeVisible();
+
+  await page.evaluate(() => localStorage.setItem("shows", "1"));
+  const shown = () => page.evaluate(() => localStorage.getItem("shown")?.split("|").length ?? 1);
+  await page.reload();
+  await expect.poll(shown).toBe(2);
+  // Once.
+  await page.reload();
+  await expect(page.getByText("Rupture de stock").first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await shown()).toBe(2);
+});

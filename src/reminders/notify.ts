@@ -104,9 +104,10 @@ export function useInAppReminders(): void {
       const keys = concerns.map((c) => `${c.kind}:${c.alert?.id ?? c.itemId ?? c.medId}`);
       const fresh = keys.filter((k) => !seen.has(k));
       if (!fresh.length) return;
-      await setKv("seenAlerts", keys);
       if (await getKv<boolean>(REMINDERS_KEY))
         await notify(t("alert.title"), t("alert.notifyText", { count: fresh.length }), "alerts");
-    })();
+      // Only then: alerts whose notification was refused are told about at the next opening.
+      await setKv("seenAlerts", keys);
+    })().catch(() => {});
   }, [ready, concerns, t]);
 }
