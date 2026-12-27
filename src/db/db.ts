@@ -1,12 +1,17 @@
-/** IndexedDB, through idb. Everything personal stays here, on the device. */
+/**
+ * IndexedDB, through idb. Everything personal is kept here, on the device; `sync` is told of each
+ * change to it, and does nothing unless a storage was set up.
+ */
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 import type { Alert, CountryId, Manifest, Medicine, SearchEntry } from "../../shared/schema";
 import { isDay, localDay, stopped } from "../reminders/schedule";
+import { sync } from "../sync/switch";
 import {
   Backup,
   hasOwnData,
   type Intake,
   type Item,
+  onto,
   PROFILE_COLORS,
   type Profile,
   type Rows,
@@ -100,8 +105,14 @@ export async function allProfiles(): Promise<Profile[]> {
   );
 }
 
-export async function putProfile(p: Profile): Promise<void> {
-  await (await db()).put("profiles", p);
+/** With `opened`, what the form opened with, only what was changed there is written. */
+export async function putProfile(p: Profile, opened?: Profile): Promise<void> {
+  const tx = (await db()).transaction("profiles", "readwrite");
+  await atomic(tx, async () => {
+    const now = opened && (await tx.store.get(p.id));
+    await tx.store.put(now && opened ? onto(now, opened, p) : p);
+  });
+  sync.changed();
 }
 
 /** Deletes a profile and everything that is theirs. */
@@ -117,6 +128,7 @@ export async function deleteProfile(id: string): Promise<void> {
     if (i.profileId === id) await tx.objectStore("intakes").delete(i.id);
   }
   await tx.done;
+  sync.changed();
 }
 
 export async function itemsOf(profileId: string): Promise<Item[]> {
@@ -127,12 +139,19 @@ export async function allItems(): Promise<Item[]> {
   return (await db()).getAll("items");
 }
 
-export async function putItem(item: Item): Promise<void> {
-  await (await db()).put("items", item);
+/** With `opened`, what the form opened with, only what was changed there is written. */
+export async function putItem(item: Item, opened?: Item): Promise<void> {
+  const tx = (await db()).transaction("items", "readwrite");
+  await atomic(tx, async () => {
+    const now = opened && (await tx.store.get(item.id));
+    await tx.store.put(now && opened ? onto(now, opened, item) : item);
+  });
+  sync.changed();
 }
 
 export async function deleteItem(id: string): Promise<void> {
   await (await db()).delete("items", id);
+  sync.changed();
 }
 
 export async function treatmentsOf(profileId: string): Promise<Treatment[]> {
@@ -145,6 +164,7 @@ export async function allTreatments(): Promise<Treatment[]> {
 
 export async function putTreatment(t: Treatment): Promise<void> {
   await (await db()).put("treatments", t);
+  sync.changed();
 }
 
 /**
@@ -153,16 +173,19 @@ export async function putTreatment(t: Treatment): Promise<void> {
  * So does their box: the form offers each person their own only.
  *
  * What an earlier version recorded has no amount: it takes the one the plan had until now.
+ *
+ * With `opened`, what the form opened with, only what was changed there is written.
  */
 export async function saveTreatment(
   edited: Treatment,
   today = localDay(new Date()),
+  opened?: Treatment,
 ): Promise<void> {
   const tx = (await db()).transaction(["treatments", "intakes", "items"], "readwrite");
   await atomic(tx, async () => {
     const treatments = tx.objectStore("treatments");
     const was = await treatments.get(edited.id);
-    const next = { ...edited };
+    const next = was && opened ? onto(was, opened, edited) : { ...edited };
     if (was) {
       const intakes = tx.objectStore("intakes");
       for (const i of await intakes.index("treatmentId").getAll(was.id)) {
@@ -192,6 +215,7 @@ export async function saveTreatment(
       createdAt: new Date().toISOString(),
     });
   });
+  sync.changed();
 }
 
 export async function deleteTreatment(id: string): Promise<void> {
@@ -201,6 +225,7 @@ export async function deleteTreatment(id: string): Promise<void> {
   for (const key of await tx.objectStore("intakes").index("treatmentId").getAllKeys(id))
     await tx.objectStore("intakes").delete(key);
   await tx.done;
+  sync.changed();
 }
 
 export async function intakesOn(date: string): Promise<Intake[]> {
@@ -213,10 +238,12 @@ export async function intakesOf(treatmentId: string): Promise<Intake[]> {
 
 export async function putIntake(i: Intake): Promise<void> {
   await (await db()).put("intakes", i);
+  sync.changed();
 }
 
 export async function deleteIntake(id: string): Promise<void> {
   await (await db()).delete("intakes", id);
+  sync.changed();
 }
 
 export async function aiCached<T>(key: string): Promise<T | undefined> {
@@ -303,7 +330,53 @@ export async function importBackup(raw: unknown): Promise<Backup> {
     for (const t of treatments) await tx.objectStore("treatments").put(t);
     for (const i of intakes) await tx.objectStore("intakes").put(i);
   });
+  sync.changed();
   return backup;
+}
+
+/** Rows to write and ids to delete, store by store. */
+export interface RowChanges {
+  put: Rows;
+  remove: Record<keyof Rows, string[]>;
+}
+
+/** The profiles that were sent to a storage of the person's own, or came from it (`src/sync`). */
+const SHARED_PROFILES = "sharedProfiles";
+
+/**
+ * Every personal row, and the changes a sync makes to them, in one transaction: what it brings is
+ * compared with what is stored at that moment. When `change` gives nothing, or throws, nothing is
+ * written.
+ */
+export async function exchange(
+  change: (rows: Rows, shared: string[]) => RowChanges | undefined,
+): Promise<void> {
+  const tx = (await db()).transaction(["kv", ...PERSONAL], "readwrite");
+  await atomic(tx, async () => {
+    const shared = ((await tx.objectStore("kv").get(SHARED_PROFILES)) ?? []) as string[];
+    const rows: Rows = {
+      profiles: await tx.objectStore("profiles").getAll(),
+      items: await tx.objectStore("items").getAll(),
+      treatments: await tx.objectStore("treatments").getAll(),
+      intakes: await tx.objectStore("intakes").getAll(),
+    };
+    const changes = change(rows, shared);
+    if (!changes) return;
+    for (const s of PERSONAL) {
+      for (const id of changes.remove[s]) await tx.objectStore(s).delete(id);
+      for (const row of changes.put[s]) await tx.objectStore(s).put(row as never);
+    }
+    const more = changes.put.profiles.map((p) => p.id).filter((id) => !shared.includes(id));
+    if (more.length) await tx.objectStore("kv").put([...shared, ...more], SHARED_PROFILES);
+  });
+}
+
+/** Said of the profiles a sync is about to send. */
+export async function shareProfiles(ids: string[]): Promise<void> {
+  const tx = (await db()).transaction("kv", "readwrite");
+  const shared = ((await tx.store.get(SHARED_PROFILES)) ?? []) as string[];
+  await tx.store.put([...new Set([...shared, ...ids])], SHARED_PROFILES);
+  await tx.done;
 }
 
 /**
@@ -432,6 +505,7 @@ export async function undoRestore(): Promise<void> {
     }
     await tx.objectStore("kv").delete(BEFORE_RESTORE);
   });
+  sync.changed();
 }
 
 /** Deletes everything stored on this device by the app, the AI key aside (llm-connect owns it). */

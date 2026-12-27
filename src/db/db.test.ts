@@ -18,6 +18,7 @@ import {
   putProfile,
   putTreatment,
   saveLocalDataset,
+  saveTreatment,
   undoRestore,
   wipeAll,
 } from "./db";
@@ -61,6 +62,21 @@ const backup = (items: Item[]): Backup => ({
   items,
   treatments: [],
   intakes: [],
+});
+
+test("a form saves its own changes only, over what was stored since it opened", async () => {
+  await wipeAll();
+  const box = item("a");
+  await putItem({ ...box, quantity: "3" });
+  await putItem({ ...box, lot: "L1" }, box);
+  expect(await allItems()).toEqual([{ ...box, quantity: "3", lot: "L1" }]);
+  await putTreatment({ ...treatment, paused: true });
+  await saveTreatment({ ...treatment, notes: "With water" }, "2026-01-02", treatment);
+  expect(await allTreatments()).toEqual([{ ...treatment, paused: true, notes: "With water" }]);
+  // Deleted since: saved whole.
+  await wipeAll();
+  await putItem({ ...box, lot: "L1" }, box);
+  expect(await allItems()).toEqual([{ ...box, lot: "L1" }]);
 });
 
 describe("restoring a backup", () => {

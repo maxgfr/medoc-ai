@@ -25,10 +25,12 @@ import {
 import { Backup as BackupFile, hasOwnData, type Rows } from "../db/model";
 import { formatDate, LOCALES } from "../i18n";
 import { useLocale, useSetLocale, useT } from "../i18n/react";
+import { sync } from "../sync/switch";
 import { useLoad } from "./hooks";
 import { Button, downloadFile, ExternalLink, Field, Notice, PageTitle } from "./kit";
 import { ScopeSelect } from "./ScopeSelect";
 import { StatusCard } from "./Status";
+import { SyncPanel } from "./SyncPanel";
 import { useApp } from "./state";
 
 const LOCALE_NAMES: Record<string, string> = { fr: "Français", en: "English" };
@@ -552,6 +554,27 @@ function Backup() {
 
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
+  /** The panel is another one after everything was deleted: what it showed is gone. */
+  const [wiped, setWiped] = useState(0);
+
+  async function wipe() {
+    const isShared = sync.isSetUp();
+    try {
+      // First, and whether a storage is set up or not: safety copies of the data may be left.
+      await sync.forget();
+    } catch {
+      setConfirm(false);
+      return setMessage({ tone: "error", text: t("sync.notForgotten") });
+    }
+    setWiped((n) => n + 1);
+    await change(
+      async () => {
+        await wipeAll();
+        await llm.clear();
+      },
+      isShared ? `${t("settings.wiped")} ${t("sync.wiped")}` : t("settings.wiped"),
+    );
+  }
 
   async function exportIt() {
     const b = await exportBackup().catch(() => null);
@@ -593,8 +616,9 @@ function Backup() {
                   return;
                 }
                 setMessage(null);
-                // Nothing here to lose: no question to ask.
-                if (hasOwnData({ profiles, items, treatments })) setPending(parsed);
+                // Nothing here to lose, nor on other devices: no question to ask.
+                if (hasOwnData({ profiles, items, treatments }) || sync.isSetUp())
+                  setPending(parsed);
                 else await restore(parsed);
               })();
             }}
@@ -602,15 +626,7 @@ function Backup() {
         </label>
         {confirm ? (
           <>
-            <Button
-              variant="danger"
-              onClick={() =>
-                void change(async () => {
-                  await wipeAll();
-                  await llm.clear();
-                }, t("settings.wiped"))
-              }
-            >
+            <Button variant="danger" onClick={() => void wipe()}>
               {t("settings.wipeConfirm")}
             </Button>
             <Button variant="ghost" onClick={() => setConfirm(false)}>
@@ -631,6 +647,7 @@ function Backup() {
               backup: contents(pending),
               here: contents({ profiles, items, treatments }),
             })}
+            {sync.isSetUp() ? ` ${t("sync.restoreWarn")}` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void restore(pending)}>{t("settings.restoreYes")}</Button>
@@ -652,8 +669,12 @@ function Backup() {
           })}
         </Button>
       ) : null}
-      <p className="text-xs text-stone-500">{t("settings.restoreWarn")}</p>
+      <p className="text-xs text-stone-500">
+        {t("settings.restoreWarn")}
+        {sync.isSetUp() ? ` ${t("sync.restoreWarn")}` : ""}
+      </p>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+      <SyncPanel key={wiped} />
     </section>
   );
 }

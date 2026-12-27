@@ -1,0 +1,289 @@
+/**
+ * What a person entered, as the records a sync compares: a profile, a box, a treatment, and the
+ * doses recorded in a treatment. The doses of one treatment are one record, always there beside it:
+ * a treatment never goes from one device to another without them, as a dose already taken would
+ * then look due.
+ */
+import { mergeJson } from "localkeep";
+import { z } from "zod";
+import type { RowChanges } from "../db/db";
+import {
+  Dose,
+  Intake,
+  Item,
+  PROFILE_COLORS,
+  Profile,
+  type Rows,
+  Treatment,
+  untouched,
+} from "../db/model";
+
+/** `profiles/<id>`, `items/<id>`, `treatments/<id>`, `intakes/<id of the treatment>`. */
+export type Records = Map<string, unknown>;
+
+const Doses = z.object({ doses: z.array(Intake) });
+type Doses = z.infer<typeof Doses>;
+
+const SCHEMAS = {
+  profiles: Profile,
+  items: Item,
+  // An earlier version could save a dose without its hour.
+  treatments: Treatment.extend({ doses: z.array(Dose.extend({ time: z.string() })) }),
+  intakes: Doses,
+};
+type Kind = keyof typeof SCHEMAS;
+
+const split = (key: string): [kind: string, id: string] => {
+  const at = key.indexOf("/");
+  return [key.slice(0, at), key.slice(at + 1)];
+};
+const kindOf = (key: string) => split(key)[0];
+const idOf = (key: string) => split(key)[1];
+
+export const isRecord = (key: string): boolean => Object.hasOwn(SCHEMAS, kindOf(key));
+
+/** Same content, whatever the order of the fields. */
+export function same(a: unknown, b: unknown): boolean {
+  const text = (value: unknown) =>
+    JSON.stringify(value, (_key, v: unknown) =>
+      v && typeof v === "object" && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
+        : v,
+    );
+  return text(a) === text(b);
+}
+
+/** Whether this version can show it: a later one may know more countries. */
+export function isReadable(key: string, value: unknown): boolean {
+  if (!isRecord(key) || !SCHEMAS[kindOf(key) as Kind].safeParse(value).success) return false;
+  return kindOf(key) === "intakes"
+    ? (value as Doses).doses.every((d) => d.treatmentId === idOf(key))
+    : (value as { id: string }).id === idOf(key);
+}
+
+/** The records without which this one is on no page. */
+function needs(key: string, value: unknown): string[] {
+  switch (kindOf(key)) {
+    case "items":
+      return [`profiles/${(value as Item).profileId}`];
+    case "treatments":
+      return [`profiles/${(value as Treatment).profileId}`, `intakes/${idOf(key)}`];
+    case "intakes":
+      return [`treatments/${idOf(key)}`];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The profile the app made by itself when it opened, that nobody used nor sent: it is nobody's
+ * choice, and goes when the ones of the storage come.
+ */
+export function idleProfiles(rows: Rows, shared: string[]): Set<string> {
+  const used = new Set([...rows.items, ...rows.treatments].map((r) => r.profileId));
+  return new Set(
+    rows.profiles
+      .filter((p) => untouched(p) && !used.has(p.id) && !shared.includes(p.id))
+      .map((p) => p.id),
+  );
+}
+
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+
+function byTreatment(intakes: Intake[]): Map<string, Intake[]> {
+  const doses = new Map<string, Intake[]>();
+  for (const i of intakes) {
+    const others = doses.get(i.treatmentId);
+    if (others) others.push(i);
+    else doses.set(i.treatmentId, [i]);
+  }
+  return doses;
+}
+
+export function toRecords(rows: Rows, idle: ReadonlySet<string>): Records {
+  const records: Records = new Map();
+  for (const p of rows.profiles) if (!idle.has(p.id)) records.set(`profiles/${p.id}`, p);
+  for (const i of rows.items) records.set(`items/${i.id}`, i);
+  for (const t of rows.treatments) records.set(`treatments/${t.id}`, t);
+  const doses = byTreatment(rows.intakes);
+  for (const { id } of rows.treatments)
+    records.set(`intakes/${id}`, { doses: (doses.get(id) ?? []).toSorted(byId) } satisfies Doses);
+  return records;
+}
+
+/** What to write so that the stored rows are these records. */
+export function toChanges(rows: Rows, put: Records, remove: string[]): RowChanges {
+  const changes: RowChanges = {
+    put: { profiles: [], items: [], treatments: [], intakes: [] },
+    remove: { profiles: [], items: [], treatments: [], intakes: [] },
+  };
+  const doses = byTreatment(rows.intakes);
+  const writeDoses = (id: string, next: Intake[]) => {
+    const before = new Map((doses.get(id) ?? []).map((d) => [d.id, d]));
+    changes.put.intakes.push(...next.filter((d) => !same(d, before.get(d.id))));
+    // Of a treatment that comes: a dose recorded here as it was deleted stays, and is sent.
+    if (!rows.treatments.some((t) => t.id === id)) return;
+    for (const d of next) before.delete(d.id);
+    changes.remove.intakes.push(...before.keys());
+  };
+  for (const [key, value] of put) {
+    const kind = kindOf(key) as Kind;
+    if (kind === "intakes") writeDoses(idOf(key), (value as Doses).doses);
+    else changes.put[kind].push(value as never);
+  }
+  for (const key of remove) {
+    const kind = kindOf(key) as Kind;
+    if (kind === "intakes") writeDoses(idOf(key), []);
+    else changes.remove[kind].push(idOf(key));
+  }
+  return changes;
+}
+
+/**
+ * One dose recorded on two devices. Taken on one is taken: nobody must be told to take it again.
+ * Otherwise the first record of it.
+ */
+function mergeDose(a: Intake, b: Intake): Intake {
+  if (a.status !== b.status) return a.status === "taken" ? a : b;
+  if (a.at !== b.at) return a.at < b.at ? a : b;
+  return JSON.stringify(a) < JSON.stringify(b) ? a : b;
+}
+
+/** Dose by dose: each device keeps what it recorded, and what it undid stays undone. */
+function mergeDoses(base: Doses | undefined, mine: Doses, theirs: Doses): Doses {
+  const index = (side: Doses | undefined) => new Map(side?.doses.map((d) => [d.id, d]));
+  const [from, here, there] = [index(base), index(mine), index(theirs)];
+  const doses: Intake[] = [];
+  for (const id of new Set([...here.keys(), ...there.keys()])) {
+    const [was, a, b] = [from.get(id), here.get(id), there.get(id)];
+    if (a && b) doses.push(same(a, was) ? b : same(b, was) ? a : mergeDose(a, b));
+    else {
+      const left = a ?? b;
+      if (left && !same(left, was)) doses.push(left);
+    }
+  }
+  return { doses: doses.sort(byId) };
+}
+
+/** Field by field. `undefined` when both changed the same one: one is shown, the other set aside. */
+export function mergeRecord(key: string, base: unknown, mine: unknown, theirs: unknown): unknown {
+  // What this version cannot read is left alone when it comes.
+  if (!isReadable(key, theirs)) return theirs;
+  if (!isReadable(key, mine)) return undefined;
+  const from = isReadable(key, base) ? base : undefined;
+  if (kindOf(key) === "intakes")
+    return mergeDoses(from as Doses | undefined, mine as Doses, theirs as Doses);
+  const merged = mergeJson(from, mine, theirs);
+  if (kindOf(key) === "treatments" && merged) {
+    const { start, end } = merged as Treatment;
+    // A first day from one device and a last one from the other: a plan that reminds of nothing.
+    if (end && end < start) return undefined;
+  }
+  return merged;
+}
+
+/** What the panel calls it: the name of the person or of the medicine, and the last day of its doses. */
+export function labelOf(key: string, value: unknown, names: ReadonlyMap<string, string>): string {
+  if (kindOf(key) !== "intakes") return (value as { name: string }).name;
+  const last = (value as Doses).doses.map((d) => d.date).sort();
+  return [names.get(idOf(key)) ?? idOf(key), last.at(-1)].filter(Boolean).join(" · ");
+}
+
+/** What the syncs of this page leave alone, or wait for. */
+export interface Pending {
+  /** Came in a form this version cannot read, or needs one that did. */
+  unreadable: Set<string>;
+  /** Deleted here while another device changed something of theirs: left on the storage this time. */
+  waiting: Set<string>;
+  /** Waited for once: the next sync brings them, or nobody has them any more. */
+  awaited: Set<string>;
+}
+
+export const nothingPending = (): Pending => ({
+  unreadable: new Set(),
+  waiting: new Set(),
+  awaited: new Set(),
+});
+
+/**
+ * What to write of what a sync brings, so that everything that is kept can be seen: a box or a
+ * treatment has its person, a treatment its doses. A person or a treatment deleted on one device,
+ * where another one added or changed something meanwhile, is not deleted.
+ *
+ * `undefined` when something deleted here has to come back first: `pending.waiting` says what the
+ * storage has to keep, and nothing is to be written before.
+ */
+export function settle(
+  here: Records,
+  { put, remove }: { put: Records; remove: string[] },
+  {
+    pending,
+    writing,
+    canWait,
+  }: { pending: Pending; writing: ReadonlySet<string>; canWait: boolean },
+): { put: Records; remove: string[]; isAsGiven: boolean } | undefined {
+  const { unreadable, waiting, awaited } = pending;
+  const taken: Records = new Map();
+  for (const [key, value] of put)
+    if (isReadable(key, value)) taken.set(key, value);
+    else unreadable.add(key);
+  /** What is not here yet goes where the one it needs goes. */
+  const follow = (set: Set<string>) => {
+    for (let more = true; more; ) {
+      more = false;
+      for (const [key, value] of taken)
+        if (!here.has(key) && needs(key, value).some((k) => set.has(k) && !here.has(k))) {
+          taken.delete(key);
+          set.add(key);
+          more = true;
+        }
+    }
+  };
+  follow(unreadable);
+
+  const leaving = new Set(remove.filter((key) => !writing.has(key)));
+  for (let more = true; more; ) {
+    more = false;
+    for (const [key, value] of [...here, ...taken])
+      if (!leaving.has(key))
+        for (const needed of needs(key, value)) more = leaving.delete(needed) || more;
+  }
+
+  let isAsGiven = leaving.size === remove.length;
+  const isThere = (key: string) => here.has(key) || taken.has(key);
+  const missing = [...taken].flatMap(([key, value]) =>
+    needs(key, value)
+      .filter((needed) => !isThere(needed))
+      .map((needed) => ({ key, value, needed })),
+  );
+  if (canWait) {
+    const { size } = waiting;
+    for (const { needed } of missing) if (!awaited.has(needed)) waiting.add(needed);
+    follow(waiting);
+    if (waiting.size > size) return undefined;
+  }
+  for (const { key, value, needed } of missing) {
+    if (waiting.has(needed) || isThere(needed)) continue;
+    // Nobody has it any more.
+    if (kindOf(needed) === "profiles") {
+      const count = [...here.keys(), ...taken.keys()].filter(
+        (k) => kindOf(k) === "profiles",
+      ).length;
+      const { addedAt, createdAt } = value as Partial<Item & Treatment>;
+      taken.set(needed, {
+        id: idOf(needed),
+        name: `#${count + 1}`,
+        color: PROFILE_COLORS[count % PROFILE_COLORS.length] ?? "#0f766e",
+        createdAt: addedAt ?? createdAt ?? "",
+      } satisfies Profile);
+      isAsGiven = false;
+    } else if (kindOf(needed) === "treatments") {
+      taken.delete(key);
+      unreadable.add(key);
+    }
+  }
+  // Deleted again one day, it is waited for again. But for a treatment that nobody has: its doses
+  // are not asked for twice at each sync.
+  for (const key of awaited) if (isThere(key) || kindOf(key) !== "treatments") awaited.delete(key);
+  return { put: taken, remove: [...leaving], isAsGiven };
+}

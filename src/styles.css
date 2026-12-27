@@ -125,6 +125,33 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The sync panel, in the app's colors. */
+localkeep-panel {
+  --lk-accent: var(--color-brand-700);
+  --lk-on-accent: var(--color-white);
+  --lk-bg: var(--color-white);
+  --lk-fg: var(--color-stone-900);
+  --lk-muted: var(--color-stone-600);
+  --lk-line: var(--color-stone-400);
+  --lk-danger: var(--color-rose-700);
+  --lk-radius: var(--radius-xl);
+  --lk-font: var(--font-sans);
+
+  padding: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  localkeep-panel {
+    --lk-accent: var(--color-brand-500);
+    --lk-on-accent: var(--color-stone-950);
+    --lk-bg: var(--color-stone-900);
+    --lk-fg: var(--color-stone-100);
+    --lk-muted: var(--color-stone-300);
+    --lk-line: var(--color-stone-600);
+    --lk-danger: var(--color-rose-400);
+  }
+}
+
 /* A file button is a label around a hidden input: the focus must show on the label. */
 label:has(> input[type="file"]:focus-visible) {
   outline: 2px solid var(--color-brand-500);

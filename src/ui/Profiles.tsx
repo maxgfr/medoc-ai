@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { deleteProfile, kept, putProfile } from "../db/db";
-import { PROFILE_COLORS, type Profile, uid } from "../db/model";
+import { onto, PROFILE_COLORS, type Profile, uid } from "../db/model";
 import { useT } from "../i18n/react";
+import { useWriting } from "./hooks";
 import { Avatar, Button, Field, Icon, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
 
@@ -9,7 +10,12 @@ export function Profiles() {
   const t = useT();
   const { profiles, active, setActive, reload, items, treatments } = useApp();
   const [name, setName] = useState("");
-  const [editing, setEditing] = useState<Profile | null>(null);
+  const [draft, setDraft] = useState<{ opened: Profile; value: Profile } | null>(null);
+  const stored = profiles.find((p) => p.id === draft?.opened.id);
+  // What was not changed here follows what another tab or another device stored since.
+  const editing = draft && stored ? onto(stored, draft.opened, draft.value) : null;
+  const setEditing = (p: Profile | null) => setDraft(p && { opened: stored ?? p, value: p });
+  useWriting(draft ? [`profiles/${draft.opened.id}`] : []);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
 
@@ -30,8 +36,8 @@ export function Profiles() {
 
   async function saveEdit(e: FormEvent) {
     e.preventDefault();
-    if (!editing?.name.trim()) return;
-    if (!(await kept(putProfile({ ...editing, name: editing.name.trim() }))))
+    if (!stored || !editing?.name.trim()) return;
+    if (!(await kept(putProfile({ ...editing, name: editing.name.trim() }, stored))))
       return setUnsaved(true);
     setEditing(null);
     await reload();
@@ -108,7 +114,7 @@ export function Profiles() {
                     type="button"
                     className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
                     aria-label={t("common.edit")}
-                    onClick={() => setEditing(p)}
+                    onClick={() => setDraft({ opened: p, value: p })}
                   >
                     <Icon name="edit" className="size-4" />
                   </button>

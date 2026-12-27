@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { startUpdateChecks } from "./app/update";
 import { I18nProvider } from "./i18n/react";
+import { sync } from "./sync/switch";
 import { App } from "./ui/App";
 import { AppProvider } from "./ui/state";
 
@@ -10,6 +11,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("No #root element");
 
 startUpdateChecks();
+// Offline, or updated since this page was loaded: a change of the data asks for it again.
+if (sync.isSetUp()) sync.load().catch(() => {});
 
 createRoot(root).render(
   <StrictMode>

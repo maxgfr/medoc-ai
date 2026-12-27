@@ -28,6 +28,7 @@ import {
 } from "../db/db";
 import { type Item, PROFILE_COLORS, type Profile, type Treatment, uid } from "../db/model";
 import { useT } from "../i18n/react";
+import { APPLIED_EVENT } from "../sync/switch";
 
 interface AppState {
   ready: boolean;
@@ -156,13 +157,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [reload, loadIndexes, t]);
 
   // What another tab recorded meanwhile is read again when this one is shown: a dose taken there
-  // must not look due here.
+  // must not look due here. So is what a sync brought, at once.
   useEffect(() => {
+    const applied = () => void reload().catch(() => {});
     const shown = () => {
-      if (document.visibilityState === "visible") void reload().catch(() => {});
+      if (document.visibilityState === "visible") applied();
     };
     document.addEventListener("visibilitychange", shown);
-    return () => document.removeEventListener("visibilitychange", shown);
+    window.addEventListener(APPLIED_EVENT, applied);
+    return () => {
+      document.removeEventListener("visibilitychange", shown);
+      window.removeEventListener(APPLIED_EVENT, applied);
+    };
   }, [reload]);
 
   // An installed app can stay open for days: check for a newer index when it comes back to the front,

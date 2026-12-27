@@ -36,6 +36,7 @@ export const en = {
     storedForPage:
       "This site's storage in your browser is full or blocked: kept for this page only, gone after a reload.",
     notFound: "This page does not exist.",
+    deletedElsewhere: "This was deleted, in another tab or on another device.",
     unknownMed: "This medicine is not in the index any more.",
   },
   country: {
@@ -285,7 +286,7 @@ export const en = {
     active: "Active profile",
     switch: "Switch profile",
     deleteWarn: "Their cabinet, treatments and history are deleted too.",
-    hint: "One profile per person: each has their own cabinet and treatments, all on this device.",
+    hint: "One profile per person: each has their own cabinet and treatments, all kept on this device.",
   },
   inter: {
     title: "Interactions",
@@ -430,7 +431,7 @@ export const en = {
     sources: "Sources",
     backupTitle: "Your data",
     backupIntro:
-      "Profiles, cabinets, treatments and history are kept in this browser (IndexedDB) and are not sent. When you use the AI, your provider receives your questions and the last answers, the names and leaflets of the medicines concerned, and the photo of a box you have it read; a model on your own computer keeps them there. A search that covers the United States, a US leaflet or an unknown US code is asked of openFDA.",
+      "Profiles, cabinets, treatments and history are kept in this browser (IndexedDB). They are not sent, unless you set up a storage of your own below: they are then encrypted first. When you use the AI, your provider receives your questions and the last answers, the names and leaflets of the medicines concerned, and the photo of a box you have it read; a model on your own computer keeps them there. A search that covers the United States, a US leaflet or an unknown US code is asked of openFDA.",
     exportBackup: "Export a backup",
     importBackup: "Restore a backup",
     restored: "Backup restored.",
@@ -450,6 +451,18 @@ export const en = {
       "Medoc is open source (MIT). Not a medical device: the information comes from public databases and may be incomplete or out of date.",
     aboutPage: "What Medoc does, and its limits",
     code: "Source code",
+  },
+  sync: {
+    title: "Your own storage",
+    intro:
+      "Nothing you keep here leaves this device unless you set up a storage of your own: GitHub, GitLab, Codeberg, S3, WebDAV or a folder of yours, synced by Google Drive or iCloud for example. Your profiles, cabinets, treatments and recorded doses are then encrypted first, and your other devices can share them. The AI settings and their key stay on this device.",
+    setUp: "Set up your storage",
+    notLoaded: "This part of Medoc could not be loaded. Check the connection, or reload the page.",
+    restoreWarn:
+      "At the next sync, it replaces everything on the devices that share your storage too.",
+    wiped: "The copy on your storage and your other devices keep theirs.",
+    notForgotten:
+      "Nothing was deleted: the settings of your storage and its safety copies could not be erased from this device. Close the other tabs of Medoc, then try again.",
   },
   status: {
     title: "Status",

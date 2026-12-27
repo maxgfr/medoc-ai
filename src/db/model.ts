@@ -115,4 +115,18 @@ export const hasOwnData = (r: Omit<Rows, "intakes">): boolean =>
   r.profiles.length > 1 ||
   r.profiles.some((p) => !untouched(p));
 
+/**
+ * `now` with what was changed between `opened` and `edited`: a form writes its own changes only,
+ * on top of what was stored since it opened.
+ */
+export function onto<T extends object>(now: T, opened: T, edited: T): T {
+  const next = { ...now };
+  for (const key of new Set([...Object.keys(opened), ...Object.keys(edited)]) as Set<keyof T>) {
+    if (JSON.stringify(opened[key]) === JSON.stringify(edited[key])) continue;
+    if (edited[key] === undefined) delete next[key];
+    else next[key] = edited[key];
+  }
+  return next;
+}
+
 export const uid = () => crypto.randomUUID();

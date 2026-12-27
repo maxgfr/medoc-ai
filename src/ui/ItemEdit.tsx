@@ -5,7 +5,7 @@ import { deleteItem, kept, putItem } from "../db/db";
 import { type Item, uid } from "../db/model";
 import { useT } from "../i18n/react";
 import { localDay } from "../reminders/schedule";
-import { useMedicine } from "./hooks";
+import { useDraft, useMedicine, useWriting } from "./hooks";
 import { Avatar, Button, Empty, Field, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href, type ScanInfo } from "./router";
 import { useApp } from "./state";
@@ -15,12 +15,13 @@ export function ItemEdit(
 ) {
   const t = useT();
   const { items } = useApp();
+  const [shown] = useState(() => "id" in props && items.some((i) => i.id === props.id));
   if ("id" in props) {
     const item = items.find((i) => i.id === props.id);
     return item ? (
       <ItemForm key={item.id} initial={item} />
     ) : (
-      <Empty icon="cabinet" title={t("common.notFound")} />
+      <Empty icon="cabinet" title={t(shown ? "common.deletedElsewhere" : "common.notFound")} />
     );
   }
   return (
@@ -67,7 +68,13 @@ function NewItem({ country, med, scan }: { country: CountryId; med: string; scan
 function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }) {
   const t = useT();
   const { profiles, items, reload } = useApp();
-  const [item, setItem] = useState(initial);
+  // A new box is made again each time the page is drawn: the first one is being filled in.
+  const [first] = useState(initial);
+  const stored = isNew ? first : initial;
+  const [item, setItem, isEdited] = useDraft(stored);
+  useWriting(
+    isNew || isEdited ? [`profiles/${item.profileId}`, ...(isNew ? [] : [`items/${item.id}`])] : [],
+  );
   const [confirm, setConfirm] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const duplicate =
@@ -87,7 +94,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!(await kept(putItem(item)))) return setUnsaved(true);
+    if (!(await kept(putItem(item, stored)))) return setUnsaved(true);
     await reload();
     go({ name: "cabinet" }, { replace: true });
   }
@@ -96,7 +103,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
     const next = { ...item };
     if (done) next.finishedAt = new Date().toISOString();
     else delete next.finishedAt;
-    if (!(await kept(putItem(next)))) return setUnsaved(true);
+    if (!(await kept(putItem(next, stored)))) return setUnsaved(true);
     await reload();
     go({ name: "cabinet" }, { replace: true });
   }

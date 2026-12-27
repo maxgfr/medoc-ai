@@ -2,7 +2,7 @@
   "name": "medoc-ai",
   "version": "1.0.0",
   "private": true,
-  "description": "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. What you keep stays in your browser; what you ask the AI goes to the provider you choose.",
+  "description": "Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, ask an AI about them. What you keep stays in your browser, unless you set up a storage of your own: it is then encrypted first. What you ask the AI goes to the provider you choose.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -31,6 +31,7 @@
     "idb": "8.0.4",
     "llm-connect": "3.0.7",
     "llm-models": "1.16.5",
+    "localkeep": "^1.1.0",
     "minisearch": "7.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

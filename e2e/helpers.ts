@@ -17,7 +17,7 @@ export const inFrench = {
 
 /** Serves the fixture index and keeps every outside request off the network. */
 export async function offlineData(page: Page): Promise<void> {
-  await page.route(/\/data\/.+/, async (route) => {
+  await page.route(/^http:\/\/localhost:4318\/data\/.+/, async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^.*\/data\//, "");
     try {
       const body = readFileSync(join(DATA, path));

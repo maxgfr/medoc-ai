@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "stores": {
+    "intakes": [
+      [
+        "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3:2026-12-27:08:00",
+        {
+          "id": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3:2026-12-27:08:00",
+          "treatmentId": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3",
+          "profileId": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "date": "2026-12-27",
+          "time": "08:00",
+          "status": "taken",
+          "at": "2026-12-28T06:00:00.634Z",
+          "amount": "1",
+          "unit": "comprimé"
+        }
+      ],
+      [
+        "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3:2026-12-27:20:00",
+        {
+          "id": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3:2026-12-27:20:00",
+          "treatmentId": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3",
+          "profileId": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "date": "2026-12-27",
+          "time": "20:00",
+          "status": "skipped",
+          "at": "2026-12-28T06:00:00.684Z",
+          "amount": "1",
+          "unit": "comprimé"
+        }
+      ],
+      [
+        "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3:2026-12-28:08:00",
+        {
+          "id": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3:2026-12-28:08:00",
+          "treatmentId": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3",
+          "profileId": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "date": "2026-12-28",
+          "time": "08:00",
+          "status": "taken",
+          "at": "2026-12-28T06:00:00.734Z",
+          "amount": "1",
+          "unit": "comprimé"
+        }
+      ]
+    ],
+    "items": [
+      [
+        "46df7c93-ec35-4935-b814-db375d113832",
+        {
+          "id": "46df7c93-ec35-4935-b814-db375d113832",
+          "profileId": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "country": "fr",
+          "medId": "60234100",
+          "name": "DOLIPRANE 1000 mg, comprimé",
+          "addedAt": "2026-12-28T06:00:00.136Z",
+          "lot": "LOT42",
+          "expiry": "2027-04-30",
+          "quantity": "8 tablets",
+          "notes": "Top shelf"
+        }
+      ],
+      [
+        "4d037b33-320e-483c-943c-df55b5fcfc20",
+        {
+          "id": "4d037b33-320e-483c-943c-df55b5fcfc20",
+          "profileId": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "country": "fr",
+          "medId": "63922956",
+          "name": "BREVIBLOC 100 mg/10 ml, solution injectable en flacon",
+          "code": "3400955661146",
+          "quantity": "1 flacon(s) en verre de 10 ml",
+          "addedAt": "2026-12-28T06:00:00.257Z",
+          "finishedAt": "2026-12-28T06:00:00.468Z"
+        }
+      ],
+      [
+        "51a287f6-1b78-4a03-9778-987e713347f1",
+        {
+          "id": "51a287f6-1b78-4a03-9778-987e713347f1",
+          "profileId": "59075d3b-9569-4d0a-b492-19030fe15eb7",
+          "country": "us",
+          "medId": "71309-001",
+          "name": "Extra Strength No-Pain (acetaminophen)",
+          "addedAt": "2026-12-28T06:00:00.838Z"
+        }
+      ]
+    ],
+    "kv": [
+      ["activeProfile", "5061e704-7787-441b-b12f-f385a54c1b61"],
+      ["seenAlerts", ["shortage:shortage-63922956-2026-10-26"]]
+    ],
+    "profiles": [
+      [
+        "5061e704-7787-441b-b12f-f385a54c1b61",
+        {
+          "id": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "name": "Me",
+          "color": "#0f766e",
+          "createdAt": "2026-12-28T06:00:00.116Z"
+        }
+      ],
+      [
+        "59075d3b-9569-4d0a-b492-19030fe15eb7",
+        {
+          "id": "59075d3b-9569-4d0a-b492-19030fe15eb7",
+          "name": "Lea",
+          "color": "#b45309",
+          "createdAt": "2026-12-28T06:00:00.801Z"
+        }
+      ]
+    ],
+    "treatments": [
+      [
+        "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3",
+        {
+          "id": "ddacfdd0-5160-42e7-a7eb-fa93ea1573d3",
+          "profileId": "5061e704-7787-441b-b12f-f385a54c1b61",
+          "country": "fr",
+          "medId": "60234100",
+          "name": "DOLIPRANE 1000 mg, comprimé",
+          "doses": [
+            {
+              "time": "08:00",
+              "amount": "1",
+              "unit": "comprimé"
+            },
+            {
+              "time": "20:00",
+              "amount": "1",
+              "unit": "comprimé"
+            }
+          ],
+          "days": [],
+          "start": "2026-12-20",
+          "createdAt": "2026-12-28T06:00:00.496Z",
+          "notes": "With a glass of water"
+        }
+      ]
+    ]
+  },
+  "localStorage": {}
+}

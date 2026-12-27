@@ -31,14 +31,14 @@ export function Today({ date }: { date?: string }) {
   const [loaded, setLoaded] = useState<{ day: string; intakes: Intake[] | null } | null>(null);
 
   const read = (d: string) => intakesOn(d).catch(() => null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each minute and on return to the page, as another tab may have recorded a dose.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each minute, on return to the page and with the treatments, as another tab or another device may have recorded a dose.
   useEffect(() => {
     let live = true;
     void read(day).then((intakes) => live && setLoaded({ day, intakes }));
     return () => {
       live = false;
     };
-  }, [day, now]);
+  }, [day, now, treatments]);
 
   async function record(d: DueDose, status: "taken" | "skipped" | null) {
     const id = d.intake?.id ?? recordId(d.treatment, d.date, d.time, loaded?.intakes ?? []);

@@ -1,6 +1,6 @@
 # Medoc
 
-Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, and ask an AI about them. It is a PWA that runs in your browser and works offline. You bring your own model. Your cabinet, treatments and history are stored in your browser; what you ask the AI goes to the provider you choose ([what leaves your device](#what-leaves-your-device)).
+Scan a medicine box, read its official leaflet, keep your medicine cabinet and treatments, and ask an AI about them. It is a PWA that runs in your browser and works offline. You bring your own model. Your cabinet, treatments and history are stored in your browser, and also, encrypted, on a storage of your own if you set one up; what you ask the AI goes to the provider you choose ([what leaves your device](#what-leaves-your-device)).
 
 [![Demo: a box of ibuprofen is scanned, a question about aspirin is answered from its official leaflet with the sources, and the box goes to the cabinet with its expiry date](docs/demo.webp)](https://medoc-ai.maxgfr.fr/)
 
@@ -18,6 +18,7 @@ Scan a medicine box, read its official leaflet, keep your medicine cabinet and t
 - **Treatments**: doses, days and dates, a _Today_ screen to record each dose, and adherence. A new treatment starts with its next dose, which the form names; you can choose another day. Reminders come as notifications while the app is open (one per dose, over midnight and the change of hour), plus an **`.ics` export with alarms**: a serverless web app cannot ring when it is closed, but your phone's calendar can.
 - **Alerts**: shortages, supply tensions, discontinuations and safety information that concern your boxes and treatments, plus expiry alerts.
 - **Family profiles**: each person has their own cabinet and treatments, all on one device. You can back everything up and restore it as JSON; a restore can be undone.
+- **Several devices, optional**: your data can also be kept, encrypted, on [a storage of your own](#a-storage-of-your-own), and shared by your devices.
 - **AI (BYOK, through [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect))**: a plain-language summary of the leaflet, questions answered from the leaflet and the SmPC, and the interactions between a person's medicines (SmPC sections 4.3 and 4.5).
   - Answers to questions stream in Markdown and can be stopped.
   - Every answer cites the sections it relies on; a citation opens that section of the leaflet, and a citation of a section the model was not given is dropped.
@@ -26,7 +27,7 @@ Scan a medicine box, read its official leaflet, keep your medicine cabinet and t
 
 ## What leaves your device
 
-There is no server of ours and no analytics. Profiles, boxes, treatments and recorded doses are kept in your browser (IndexedDB) and are never sent. These are:
+There is no server of ours and no analytics. Profiles, boxes, treatments and recorded doses are kept in your browser (IndexedDB). They are not sent, unless you set up a storage of your own: they are then encrypted first. These are sent:
 
 | When you…                                                    | What is sent                                                                                                              | To                     |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
@@ -37,8 +38,18 @@ There is no server of ours and no analytics. Profiles, boxes, treatments and rec
 | submit a search that covers the United States                | the words searched, or the name read on a photo                                                                           | openFDA                |
 | open a US leaflet, or scan a US pack the index does not have | the reference of the label, or the pack code                                                                              | openFDA                |
 | set up or use the AI                                         | nothing about you: the list of models is downloaded                                                                       | models.dev, OpenRouter |
+| set up a storage of your own                                 | your profiles, boxes, treatments and recorded doses, encrypted on your device with a key the storage does not have        | that storage           |
 
 Every AI call goes straight from your browser with your key, and falls under your provider's terms. With a model that runs on your own computer (Ollama, LM Studio), it stays there. The medicine index itself is downloaded from this site, on GitHub Pages.
+
+### A storage of your own
+
+It is off until you set it up in _Settings → Your data_: until then, nothing of it is loaded and nothing is sent. The storage is GitHub, GitLab, Codeberg, S3, WebDAV, or a folder of yours, synced by Google Drive or iCloud for example. [localkeep](https://github.com/maxgfr/localkeep) encrypts everything on the device, and your other devices join with a setup code.
+- **Synced**: profiles, boxes, treatments and recorded doses.
+- **Never synced**: the AI settings and its key, the AI's answers, the medicine data, the profile and country in use, the reminders, and what a restore replaced.
+- **What the storage can see**: that it holds a file of this app, its size and when it changes. Whoever has the setup code can read everything: keep it like a password. If you lose it, and every device, nobody can open the copy.
+- **Two devices**: changes to different fields are both kept. When both changed the same one, one version is shown and the other is set aside in the panel. A dose recorded as taken on one device is taken. A person or a treatment deleted on one device stays when another one changed something of theirs meanwhile.
+- **Delete everything** acts on this device only: the copy on your storage stays there until you delete it.
 
 ## Countries and data
 
@@ -113,6 +124,7 @@ bun run typecheck && bun run lint
 Stack:
 - **Runtime and build**: Bun, Vite, React, Tailwind, `vite-plugin-pwa`.
 - **Data and search**: `idb`, MiniSearch.
+- **Sync, optional**: `localkeep` (`src/sync`).
 - **Scanning**: `barcode-detector` with `zxing-wasm`. The wasm ships with the app.
 - **AI**: AI SDK with `llm-connect` and `llm-models`.
 

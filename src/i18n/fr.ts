@@ -38,6 +38,7 @@ export const fr = {
     storedForPage:
       "Le stockage de ce site dans votre navigateur est plein ou bloqué : gardé pour cette page seulement, perdu au rechargement.",
     notFound: "Cette page n'existe pas.",
+    deletedElsewhere: "Ceci a été supprimé, dans un autre onglet ou sur un autre appareil.",
     unknownMed: "Ce médicament n'est plus dans l'index.",
   },
   country: {
@@ -295,7 +296,7 @@ export const fr = {
     active: "Profil actif",
     switch: "Changer de profil",
     deleteWarn: "Son armoire, ses traitements et son historique sont supprimés aussi.",
-    hint: "Un profil par personne : chacun a son armoire et ses traitements, le tout sur cet appareil.",
+    hint: "Un profil par personne : chacun a son armoire et ses traitements, le tout gardé sur cet appareil.",
   },
   inter: {
     title: "Interactions",
@@ -443,7 +444,7 @@ export const fr = {
     sources: "Sources",
     backupTitle: "Vos données",
     backupIntro:
-      "Profils, armoires, traitements et historique sont gardés dans ce navigateur (IndexedDB) et ne sont pas envoyés. Quand vous utilisez l'IA, votre fournisseur reçoit vos questions et les dernières réponses, les noms et les notices des médicaments concernés, et la photo de la boîte que vous lui faites lire ; un modèle sur votre propre ordinateur les garde chez vous. Une recherche qui couvre les États-Unis, une notice américaine ou un code américain inconnu sont demandés à openFDA.",
+      "Profils, armoires, traitements et historique sont gardés dans ce navigateur (IndexedDB). Ils ne sont pas envoyés, sauf si vous configurez plus bas un stockage à vous : ils sont alors chiffrés avant. Quand vous utilisez l'IA, votre fournisseur reçoit vos questions et les dernières réponses, les noms et les notices des médicaments concernés, et la photo de la boîte que vous lui faites lire ; un modèle sur votre propre ordinateur les garde chez vous. Une recherche qui couvre les États-Unis, une notice américaine ou un code américain inconnu sont demandés à openFDA.",
     exportBackup: "Exporter une sauvegarde",
     importBackup: "Restaurer une sauvegarde",
     restored: "Sauvegarde restaurée.",
@@ -464,6 +465,19 @@ export const fr = {
       "Medoc est open source (MIT). Ce n'est pas un dispositif médical : les informations viennent de bases publiques et peuvent être incomplètes ou datées.",
     aboutPage: "Ce que fait Medoc, et ses limites",
     code: "Code source",
+  },
+  sync: {
+    title: "Votre propre stockage",
+    intro:
+      "Rien de ce que vous gardez ici ne quitte cet appareil, sauf si vous configurez un stockage à vous : GitHub, GitLab, Codeberg, S3, WebDAV ou un dossier à vous, synchronisé par Google Drive ou iCloud par exemple. Vos profils, armoires, traitements et prises notées sont alors chiffrés avant, et vos autres appareils peuvent les partager. Les réglages de l'IA et leur clé restent sur cet appareil.",
+    setUp: "Configurer votre stockage",
+    notLoaded:
+      "Cette partie de Medoc n'a pas pu être chargée. Vérifiez la connexion, ou rechargez la page.",
+    restoreWarn:
+      "À la prochaine synchronisation, elle remplace aussi tout sur les appareils qui partagent votre stockage.",
+    wiped: "La copie sur votre stockage et vos autres appareils gardent les leurs.",
+    notForgotten:
+      "Rien n'a été supprimé : les réglages de votre stockage et ses copies de sécurité n'ont pas pu être effacés de cet appareil. Fermez les autres onglets de Medoc, puis réessayez.",
   },
   status: {
     title: "Statut",

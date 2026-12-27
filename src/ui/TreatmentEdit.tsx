@@ -6,7 +6,7 @@ import { type Dose, type Treatment, uid } from "../db/model";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { firstDose, hasSameTime, localDay, startOf } from "../reminders/schedule";
-import { useMedicine } from "./hooks";
+import { useDraft, useMedicine, useWriting } from "./hooks";
 import { Button, Empty, Field, Icon, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href } from "./router";
 import { useApp } from "./state";
@@ -16,12 +16,13 @@ export function TreatmentEdit(
 ) {
   const t = useT();
   const { treatments } = useApp();
+  const [shown] = useState(() => "id" in props && treatments.some((x) => x.id === props.id));
   if ("id" in props) {
     const tr = treatments.find((x) => x.id === props.id);
     return tr ? (
       <TreatmentForm key={tr.id} initial={tr} />
     ) : (
-      <Empty icon="pill" title={t("common.notFound")} />
+      <Empty icon="pill" title={t(shown ? "common.deletedElsewhere" : "common.notFound")} />
     );
   }
   return (
@@ -66,7 +67,15 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
   const locale = useLocale();
   const { reload, items, profiles } = useApp();
   const now = useNow();
-  const [written, setTr] = useState(initial);
+  // A new plan is made again each time the page is drawn: the first one is being filled in.
+  const [opened] = useState(initial);
+  const stored = isNew ? opened : initial;
+  const [written, setTr, isEdited] = useDraft(stored);
+  useWriting(
+    isNew || isEdited
+      ? [`profiles/${written.profileId}`, ...(isNew ? [] : [`treatments/${written.id}`])]
+      : [],
+  );
   // A new plan starts the day of its next dose, until someone chooses the day.
   const [startChosen, setStartChosen] = useState(!isNew);
   const tr = startChosen ? written : { ...written, start: startOf(written, now) };
@@ -97,7 +106,8 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
   async function store(next: Treatment) {
     if (sameTime) return;
     const doses = [...next.doses].sort((a, b) => a.time.localeCompare(b.time));
-    if (!(await kept(saveTreatment({ ...next, doses })))) return setUnsaved(true);
+    if (!(await kept(saveTreatment({ ...next, doses }, undefined, stored))))
+      return setUnsaved(true);
     await reload();
     go({ name: "treatments" }, { replace: true });
   }
