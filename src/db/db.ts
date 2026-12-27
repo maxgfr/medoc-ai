@@ -122,14 +122,28 @@ export async function putProfile(p: Profile, opened?: Profile): Promise<void> {
 const DELETED_DOSES = "deletedDoses";
 type DeletedDoses = Record<string, { at: number; doses: Intake[] }>;
 
+const recentDoses = (kept: DeletedDoses | undefined, now: number) =>
+  Object.entries(kept ?? {}).filter(([, d]) => now - d.at < 24 * 3600_000);
+
+/** When the app opens: what was deleted for more than a day is not kept until the next deletion. */
+export async function forgetDeletedDoses(): Promise<void> {
+  const tx = (await db()).transaction("kv", "readwrite");
+  const kept = (await tx.store.get(DELETED_DOSES)) as DeletedDoses | undefined;
+  const recent = recentDoses(kept, Date.now());
+  if (kept && recent.length < Object.keys(kept).length)
+    await (recent.length
+      ? tx.store.put(Object.fromEntries(recent), DELETED_DOSES)
+      : tx.store.delete(DELETED_DOSES));
+  await tx.done;
+}
+
 async function keepDoses(
   kv: { get(key: string): Promise<unknown>; put(value: unknown, key: string): Promise<unknown> },
   treatments: string[],
   intakes: Intake[],
 ): Promise<void> {
-  const before = ((await kv.get(DELETED_DOSES)) ?? {}) as DeletedDoses;
   const at = Date.now();
-  const recent = Object.entries(before).filter(([, d]) => at - d.at < 24 * 3600_000);
+  const recent = recentDoses((await kv.get(DELETED_DOSES)) as DeletedDoses | undefined, at);
   const now = treatments.map((id) => [
     id,
     { at, doses: intakes.filter((i) => i.treatmentId === id) },

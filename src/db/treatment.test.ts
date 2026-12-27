@@ -8,6 +8,7 @@ import {
   deleteIntake,
   deleteProfile,
   deleteTreatment,
+  forgetDeletedDoses,
   getKv,
   intakesOn,
   putIntake,
@@ -15,6 +16,7 @@ import {
   putProfile,
   putTreatment,
   saveTreatment,
+  setKv,
   wipeAll,
 } from "./db";
 import type { Intake, Item, Profile, Treatment } from "./model";
@@ -212,4 +214,15 @@ test("a dose recorded in a treatment an earlier version moved does not write ove
   expect(recordId({ ...treatment, profileId: "bob" }, today, "08:00", [taken])).toBe(
     `${taken.id}:bob`,
   );
+});
+
+test("the doses of a deleted treatment are gone from the device a day later", async () => {
+  const old = { at: Date.now() - 25 * 3600_000, doses: [taken] };
+  const recent = { at: Date.now(), doses: [] };
+  await setKv("deletedDoses", { old, recent });
+  await forgetDeletedDoses();
+  expect(await getKv<object>("deletedDoses")).toEqual({ recent });
+  await setKv("deletedDoses", { old });
+  await forgetDeletedDoses();
+  expect(await getKv("deletedDoses")).toBeUndefined();
 });
