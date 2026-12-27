@@ -453,6 +453,105 @@ test("a treatment without history given to someone else mixes up nobody's doses"
   expect(dosesOn(hers, intakes, "2026-01-06")).toEqual([]);
 });
 
+test("a treatment given to the same person on both devices is asked for once", async () => {
+  await putProfile(person("p"));
+  await putProfile(person("q"));
+  await putTreatment(plan());
+  await connect();
+  await saveTreatment({ ...plan(), profileId: "q" }, "2026-01-05", plan());
+  // The other device did the same a little later, and recorded his dose.
+  for (const t of await allTreatments())
+    phone.set(`treatments/${t.id}`, t.id === "t" ? t : { ...t, createdAt: "2027-01-01T00:00:00Z" });
+  const his = (await allTreatments()).find((t) => t.profileId === "q")?.id ?? "";
+  const taken = { ...dose("2026-01-05", "taken", his), profileId: "q" };
+  phone.set(`intakes/${his}`, doses(taken));
+  await sync();
+  const { treatments, intakes } = await stored();
+  const mine = treatments.filter((t) => t.profileId === "q");
+  expect(dosesOn(mine, intakes, "2026-01-05").map((d) => d.intake?.status)).toEqual(["taken"]);
+  expect(keep.state.aside).toEqual([]);
+  expect(phone.size).toBe(6);
+});
+
+/** What each device has of the treatment: whose it is, and the day's dose as that person sees it. */
+async function seen() {
+  const { treatments, intakes } = await stored();
+  const there = phone.get("treatments/t") as Treatment;
+  const recorded = (phone.get("intakes/t") as { doses: Intake[] }).doses;
+  return [
+    [treatments[0]?.profileId, dosesOn(treatments, intakes, "2026-01-05")[0]?.intake?.status],
+    [there.profileId, dosesOn([there], recorded, "2026-01-05")[0]?.intake?.status],
+  ];
+}
+
+test("an older backup restored here does not take back a treatment, with the dose just taken", async () => {
+  await putProfile(person("p"));
+  await putProfile(person("q"));
+  await putTreatment(plan());
+  const backup = await exportBackup();
+  // Nothing recorded, and no sync yet: it is moved as it is.
+  await saveTreatment({ ...plan(), profileId: "q" }, "2026-01-05", plan());
+  await connect();
+  await importBackup(backup);
+  phone.set("intakes/t", doses({ ...dose("2026-01-05"), profileId: "q" }));
+  expect(await phoneKeep.sync()).toMatchObject({ status: "done" });
+  await sync();
+  expect(await seen()).toEqual([
+    ["q", "taken"],
+    ["q", "taken"],
+  ]);
+});
+
+test("nor does one that was restored on another device", async () => {
+  await putProfile(person("p"));
+  await putProfile(person("q"));
+  await putTreatment({ ...plan(), profileId: "q" });
+  await connect();
+  phone.set("treatments/t", plan());
+  expect(await phoneKeep.sync()).toMatchObject({ status: "done" });
+  await putIntake({ ...dose("2026-01-05"), profileId: "q" });
+  await sync();
+  expect(await seen()).toEqual([
+    ["q", "taken"],
+    ["q", "taken"],
+  ]);
+});
+
+test("a person deleted here keeps their name when their only dose was undone there", async () => {
+  await fill();
+  await putProfile(person("q"));
+  await connect();
+  await deleteProfile("p");
+  // As the app writes it.
+  phone.set("intakes/t", { doses: [], profileId: "p" });
+  expect(await phoneKeep.sync()).toMatchObject({ status: "done" });
+  await sync();
+  expect((await allProfiles()).find((p) => p.id === "p")?.name).toBe("p");
+  expect(phone.get("profiles/p")).toEqual(person("p"));
+  expect(ids(await allTreatments())).toEqual(["t"]);
+  expect((await stored()).intakes).toEqual([]);
+});
+
+test("a treatment says whose it is while none of its doses does", async () => {
+  await fill();
+  await connect();
+  await deleteIntake("t:2026-01-01:08:00");
+  await sync();
+  expect(phone.get("intakes/t")).toEqual({ doses: [], profileId: "p" });
+});
+
+test("a default profile whose boxes went to someone else stays", async () => {
+  await putProfile(me("me"));
+  await putProfile(person("bob"));
+  await putItem(box("a", "bob"));
+  await setKv("activeProfile", "me");
+  await connect();
+  phone.set("profiles/bob", person("bob", "Robert"));
+  await sync();
+  expect(ids(await allProfiles())).toEqual(["bob", "me"]);
+  expect(phone.has("profiles/me")).toBe(true);
+});
+
 test("a person deleted here with a treatment keeps their name when a dose was recorded there", async () => {
   await fill();
   await putProfile(person("q"));

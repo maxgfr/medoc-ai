@@ -104,6 +104,15 @@ describe("one record changed on two devices", () => {
     ).toEqual(doses(kept));
   });
 
+  test("a dose corrected on one device stays corrected when the other only wrote down its amount", () => {
+    const { amount, unit, ...old } = dose("08:00");
+    const filled = doses({ ...old, amount, unit });
+    const skipped = doses(dose("08:00", { status: "skipped", at: "2026-01-02T09:00:00Z" }));
+    expect(mergeRecord("intakes/t", doses(old), filled, skipped)).toEqual(skipped);
+    expect(mergeRecord("intakes/t", doses(old), skipped, filled)).toEqual(skipped);
+    expect(mergeRecord("intakes/t", doses(old), filled, doses(old))).toEqual(filled);
+  });
+
   test("what cannot be read here never takes the place of what can", () => {
     const later = { ...box, country: "jp" };
     expect(isReadable("items/a", later)).toBe(false);

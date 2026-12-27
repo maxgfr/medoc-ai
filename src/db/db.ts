@@ -115,20 +115,49 @@ export async function putProfile(p: Profile, opened?: Profile): Promise<void> {
   sync.changed();
 }
 
+/**
+ * The doses of the treatments deleted in the last day, as they were at that moment: the form of one,
+ * still open in another window, puts it back with them.
+ */
+const DELETED_DOSES = "deletedDoses";
+type DeletedDoses = Record<string, { at: number; doses: Intake[] }>;
+
+async function keepDoses(
+  kv: { get(key: string): Promise<unknown>; put(value: unknown, key: string): Promise<unknown> },
+  treatments: string[],
+  intakes: Intake[],
+): Promise<void> {
+  const before = ((await kv.get(DELETED_DOSES)) ?? {}) as DeletedDoses;
+  const at = Date.now();
+  const recent = Object.entries(before).filter(([, d]) => at - d.at < 24 * 3600_000);
+  const now = treatments.map((id) => [
+    id,
+    { at, doses: intakes.filter((i) => i.treatmentId === id) },
+  ]);
+  await kv.put(Object.fromEntries([...recent, ...now]), DELETED_DOSES);
+}
+
+/** A full storage has no room for the doses kept aside, and deleting is how to make some. */
+async function deleting(work: (isKept: boolean) => Promise<void>): Promise<void> {
+  await work(true).catch(() => work(false));
+  sync.changed();
+}
+
 /** Deletes a profile and everything that is theirs. */
 export async function deleteProfile(id: string): Promise<void> {
-  const d = await db();
-  const tx = d.transaction(["profiles", "items", "treatments", "intakes"], "readwrite");
-  await tx.objectStore("profiles").delete(id);
-  for (const store of ["items", "treatments"] as const) {
-    for (const key of await tx.objectStore(store).index("profileId").getAllKeys(id))
-      await tx.objectStore(store).delete(key);
-  }
-  for (const i of await tx.objectStore("intakes").getAll()) {
-    if (i.profileId === id) await tx.objectStore("intakes").delete(i.id);
-  }
-  await tx.done;
-  sync.changed();
+  await deleting(async (isKept) => {
+    const tx = (await db()).transaction(["kv", ...PERSONAL], "readwrite");
+    await atomic(tx, async () => {
+      const intakes = await tx.objectStore("intakes").getAll();
+      const treatments = await tx.objectStore("treatments").index("profileId").getAllKeys(id);
+      if (isKept) await keepDoses(tx.objectStore("kv"), treatments, intakes);
+      await tx.objectStore("profiles").delete(id);
+      for (const key of treatments) await tx.objectStore("treatments").delete(key);
+      for (const key of await tx.objectStore("items").index("profileId").getAllKeys(id))
+        await tx.objectStore("items").delete(key);
+      for (const i of intakes) if (i.profileId === id) await tx.objectStore("intakes").delete(i.id);
+    });
+  });
 }
 
 export async function itemsOf(profileId: string): Promise<Item[]> {
@@ -141,15 +170,17 @@ export async function allItems(): Promise<Item[]> {
 
 /**
  * With `opened`, what the form opened with, only what was changed there is written. `person` is
- * whose box it is: deleted elsewhere while the form was being filled in, they come back with it.
+ * whose box it is there: deleted elsewhere while the form was being filled in, they come back with
+ * it, unless it was given to someone else meanwhile.
  */
 export async function putItem(item: Item, opened?: Item, person?: Profile): Promise<void> {
   const tx = (await db()).transaction(["items", "profiles"], "readwrite");
   await atomic(tx, async () => {
     const items = tx.objectStore("items");
     const now = opened && (await items.get(item.id));
-    await items.put(now && opened ? onto(now, opened, item) : item);
-    if (person && !(await tx.objectStore("profiles").get(person.id)))
+    const next = now && opened ? onto(now, opened, item) : item;
+    await items.put(next);
+    if (person?.id === next.profileId && !(await tx.objectStore("profiles").get(person.id)))
       await tx.objectStore("profiles").put(person);
   });
   sync.changed();
@@ -185,8 +216,9 @@ export async function putTreatment(t: Treatment): Promise<void> {
  * and nothing is, when that does not go with what was stored since: the hours changed on both
  * sides, or a last day before the first one. The person has to look at it.
  *
- * Deleted elsewhere while the form was being filled in, it comes back with `last`: the person it
- * is for, and its doses, as one already taken would be due again without them.
+ * Deleted elsewhere while the form was being filled in, it comes back with the person it is for,
+ * and with the doses it had when it was deleted, as one already taken would be due again without
+ * them. `last` is what the form knew of them: the doses may have changed since.
  */
 export async function saveTreatment(
   edited: Treatment,
@@ -194,12 +226,14 @@ export async function saveTreatment(
   opened?: Treatment,
   last: { person?: Profile; doses?: Intake[] } = {},
 ): Promise<boolean> {
-  const tx = (await db()).transaction(["treatments", "intakes", "items", "profiles"], "readwrite");
+  const tx = (await db()).transaction(["kv", ...PERSONAL], "readwrite");
   let isSaved = true;
   await atomic(tx, async () => {
     const treatments = tx.objectStore("treatments");
     const stored = await treatments.get(edited.id);
-    const was = stored ?? (last.doses?.length ? opened : undefined);
+    const deleted = (await tx.objectStore("kv").get(DELETED_DOSES)) as DeletedDoses | undefined;
+    const doses = stored ? [] : (deleted?.[edited.id]?.doses ?? last.doses ?? []);
+    const was = stored ?? (doses.length ? opened : undefined);
     const next = was && opened ? onto(was, opened, edited) : { ...edited };
     if (was && opened) {
       const hours = [was, opened, edited].map((t) => JSON.stringify(t.doses));
@@ -210,10 +244,10 @@ export async function saveTreatment(
       }
     }
     const profiles = tx.objectStore("profiles");
-    if (last.person && !(await profiles.get(last.person.id))) await profiles.put(last.person);
-    if (!stored)
-      for (const i of last.doses ?? [])
-        if (!(await tx.objectStore("intakes").get(i.id))) await tx.objectStore("intakes").put(i);
+    if (last.person?.id === next.profileId && !(await profiles.get(last.person.id)))
+      await profiles.put(last.person);
+    for (const i of doses)
+      if (!(await tx.objectStore("intakes").get(i.id))) await tx.objectStore("intakes").put(i);
     if (was) {
       const intakes = tx.objectStore("intakes");
       for (const i of await intakes.index("treatmentId").getAll(was.id)) {
@@ -236,9 +270,11 @@ export async function saveTreatment(
     }
     const over = next.end !== undefined && next.end < today;
     await treatments.put(stopped(was, today));
+    // The same on another device that does the same: his doses are of one treatment, not of two.
+    const id = `${was.id}:${next.profileId}`;
     await treatments.put({
       ...next,
-      id: uid(),
+      id: (await treatments.getKey(id)) ? uid() : id,
       start: next.start < today && !over ? today : next.start,
       createdAt: new Date().toISOString(),
     });
@@ -255,13 +291,15 @@ export async function historyOf(treatmentId: string): Promise<Intake[] | undefin
 }
 
 export async function deleteTreatment(id: string): Promise<void> {
-  const d = await db();
-  const tx = d.transaction(["treatments", "intakes"], "readwrite");
-  await tx.objectStore("treatments").delete(id);
-  for (const key of await tx.objectStore("intakes").index("treatmentId").getAllKeys(id))
-    await tx.objectStore("intakes").delete(key);
-  await tx.done;
-  sync.changed();
+  await deleting(async (isKept) => {
+    const tx = (await db()).transaction(["kv", "treatments", "intakes"], "readwrite");
+    await atomic(tx, async () => {
+      const doses = await tx.objectStore("intakes").index("treatmentId").getAll(id);
+      if (isKept) await keepDoses(tx.objectStore("kv"), [id], doses);
+      await tx.objectStore("treatments").delete(id);
+      for (const i of doses) await tx.objectStore("intakes").delete(i.id);
+    });
+  });
 }
 
 export async function intakesOn(date: string): Promise<Intake[]> {
@@ -392,6 +430,7 @@ export async function importBackup(raw: unknown): Promise<Backup> {
           { before, restored: { profiles, items, treatments, intakes } } satisfies LastRestore,
           BEFORE_RESTORE,
         );
+    await tx.objectStore("kv").delete(DELETED_DOSES);
     for (const s of PERSONAL) await tx.objectStore(s).clear();
     for (const p of profiles) await tx.objectStore("profiles").put(p);
     for (const i of items) await tx.objectStore("items").put(i);
@@ -430,6 +469,8 @@ export async function exchange(
     };
     const changes = change(rows, shared);
     if (!changes) return;
+    if (changes.remove.treatments.length)
+      await keepDoses(tx.objectStore("kv"), changes.remove.treatments, rows.intakes);
     for (const s of PERSONAL) {
       for (const id of changes.remove[s]) await tx.objectStore(s).delete(id);
       for (const row of changes.put[s]) await tx.objectStore(s).put(row as never);
@@ -572,6 +613,7 @@ export async function undoRestore(): Promise<void> {
         for (const row of await tx.objectStore(s).getAll()) used.add(row.profileId);
     }
     await tx.objectStore("kv").delete(BEFORE_RESTORE);
+    await tx.objectStore("kv").delete(DELETED_DOSES);
   });
   sync.changed();
 }

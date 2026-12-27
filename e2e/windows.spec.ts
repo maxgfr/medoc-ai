@@ -99,6 +99,32 @@ test("a treatment put back after it was deleted elsewhere does not ask again for
   await expect(page.getByRole("button", { name: "Taken" })).toHaveCount(0);
 });
 
+test("a treatment put back asks for a dose that was undone just before it was deleted", async ({
+  page,
+}) => {
+  await plan(page);
+  await go(page, "today");
+  await page.getByRole("button", { name: "Taken" }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await go(page, "treatments");
+  await doliprane(page).click();
+  await page.getByLabel("Notes").fill("With water");
+  await go(other, "today");
+  await other.getByRole("button", { name: "Undo" }).click();
+  await expect(other.getByRole("button", { name: "Taken" })).toBeVisible();
+  await go(other, "treatments");
+  await doliprane(other).click();
+  await remove(other);
+  await expect(other).toHaveURL(/#\/treatments$/);
+  await lookAt(page);
+  await expect(page.getByText(KEPT)).toBeVisible();
+  await save(page);
+  await expect(page).toHaveURL(/#\/treatments$/);
+  await go(page, "today");
+  await expect(page.getByText("With water")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Taken" })).toBeVisible();
+});
+
 test("hours changed in both windows are shown before one replaces the other", async ({ page }) => {
   await plan(page);
   for (const window of [page, other]) {

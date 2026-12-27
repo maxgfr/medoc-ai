@@ -22,7 +22,8 @@ import { intakeId } from "../reminders/schedule";
 /** `profiles/<id>`, `items/<id>`, `treatments/<id>`, `intakes/<id of the treatment>`. */
 export type Records = Map<string, unknown>;
 
-const Doses = z.object({ doses: z.array(Intake) });
+/** `profileId`: whose treatment it is, when no dose tells. */
+const Doses = z.object({ doses: z.array(Intake), profileId: z.string().optional() });
 type Doses = z.infer<typeof Doses>;
 
 const SCHEMAS = {
@@ -77,15 +78,13 @@ function needs(key: string, value: unknown): string[] {
 }
 
 /**
- * The profile the app made by itself when it opened, that nobody used nor sent: it is nobody's
- * choice, and goes when the ones of the storage come.
+ * The profile the app made by itself when it opened, alone here, that nobody used nor sent: it is
+ * nobody's choice, and goes when the ones of the storage come.
  */
 export function idleProfiles(rows: Rows, shared: string[]): Set<string> {
-  const used = new Set([...rows.items, ...rows.treatments].map((r) => r.profileId));
+  const isNew = rows.profiles.length === 1 && !rows.items.length && !rows.treatments.length;
   return new Set(
-    rows.profiles
-      .filter((p) => untouched(p) && !used.has(p.id) && !shared.includes(p.id))
-      .map((p) => p.id),
+    rows.profiles.filter((p) => isNew && untouched(p) && !shared.includes(p.id)).map((p) => p.id),
   );
 }
 
@@ -101,14 +100,19 @@ function byTreatment(intakes: Intake[]): Map<string, Intake[]> {
   return doses;
 }
 
+const dosesOf = (doses: Intake[], profileId: string | undefined): Doses =>
+  doses.length || !profileId ? { doses } : { doses, profileId };
+
 export function toRecords(rows: Rows, idle: ReadonlySet<string>): Records {
   const records: Records = new Map();
   for (const p of rows.profiles) if (!idle.has(p.id)) records.set(`profiles/${p.id}`, p);
   for (const i of rows.items) records.set(`items/${i.id}`, i);
   for (const t of rows.treatments) records.set(`treatments/${t.id}`, t);
   const doses = byTreatment(rows.intakes);
-  for (const { id } of rows.treatments)
-    records.set(`intakes/${id}`, { doses: (doses.get(id) ?? []).toSorted(byId) } satisfies Doses);
+  for (const { id, profileId } of rows.treatments) {
+    const recorded = (doses.get(id) ?? []).toSorted(byId);
+    records.set(`intakes/${id}`, dosesOf(recorded, profileId));
+  }
   return records;
 }
 
@@ -179,13 +183,24 @@ function mergeDoses(base: Doses | undefined, mine: Doses, theirs: Doses): Doses 
     const [was, a, b] = [from.get(key), here.get(key), there.get(key)];
     const left = a ?? b;
     let dose: Intake | undefined;
-    if (a && b) dose = same(a, was) ? b : same(b, was) ? a : mergeDose(a, b);
-    else if (left && !isUntouched(left, was)) dose = left;
+    if (a && b) {
+      const isOnlyMine = isUntouched(b, was);
+      const isOnlyTheirs = isUntouched(a, was);
+      if (same(a, was)) dose = b;
+      else if (same(b, was)) dose = a;
+      else if (isOnlyMine !== isOnlyTheirs) dose = isOnlyMine ? a : b;
+      else dose = mergeDose(a, b);
+    } else if (left && !isUntouched(left, was)) dose = left;
     if (!dose) continue;
     const { id } = dose;
     doses.set(doses.has(id) ? key : id, doses.has(id) ? { ...dose, id: key } : dose);
   }
-  return { doses: [...doses.values()].sort(byId) };
+  const isGivenThere = mine.profileId !== undefined && mine.profileId === base?.profileId;
+  const [first, second] = isGivenThere ? [theirs, mine] : [mine, theirs];
+  return dosesOf(
+    [...doses.values()].sort(byId),
+    first.profileId ?? second.profileId ?? mine.doses[0]?.profileId,
+  );
 }
 
 /** Field by field. `undefined` when both changed the same one: one is shown, the other set aside. */
@@ -196,7 +211,13 @@ export function mergeRecord(key: string, base: unknown, mine: unknown, theirs: u
   const from = isReadable(key, base) ? base : undefined;
   if (kindOf(key) === "intakes")
     return mergeDoses(from as Doses | undefined, mine as Doses, theirs as Doses);
-  const merged = mergeJson(from, mine, theirs);
+  // Given to the same person on both, each device made it: when is not something they changed.
+  const [a, b] = [mine, theirs] as Partial<Treatment>[];
+  const createdAt = [a?.createdAt ?? "", b?.createdAt ?? ""].sort()[0];
+  const merged =
+    kindOf(key) === "treatments" && !from
+      ? mergeJson(from, { ...a, createdAt }, { ...b, createdAt })
+      : mergeJson(from, mine, theirs);
   if (kindOf(key) === "treatments" && merged) {
     const { start, end } = merged as Treatment;
     // A first day from one device and a last one from the other: a plan that reminds of nothing.
@@ -261,6 +282,23 @@ export function settle(
   };
   follow(unreadable);
 
+  let isAsGiven = true;
+  // A treatment is of the person who recorded its doses: a version from before it was given to them
+  // (an older backup, restored on one device) would hide what they took, and ask for it again.
+  for (const id of new Set([...taken.keys()].map(idOf))) {
+    const mine = here.get(`treatments/${id}`) as Treatment | undefined;
+    const before = here.get(`intakes/${id}`) as Doses | undefined;
+    if (!mine || !before) continue;
+    const next = (taken.get(`treatments/${id}`) ?? mine) as Treatment;
+    const { doses } = (taken.get(`intakes/${id}`) ?? before) as Doses;
+    const [who, ...others] = new Set(doses.map((d) => d.profileId));
+    if (who === undefined || others.length || who === next.profileId) continue;
+    // Here already: an earlier version could give a treatment with its history.
+    if (mine.profileId !== who && before.doses.length) continue;
+    taken.set(`treatments/${id}`, mine.profileId === who ? mine : { ...next, profileId: who });
+    isAsGiven = false;
+  }
+
   const leaving = new Set(remove);
   for (let more = true; more; ) {
     more = false;
@@ -269,7 +307,7 @@ export function settle(
         for (const needed of needs(key, value)) more = leaving.delete(needed) || more;
   }
 
-  let isAsGiven = leaving.size === remove.length;
+  if (leaving.size !== remove.length) isAsGiven = false;
   const isThere = (key: string) => here.has(key) || taken.has(key);
   const missing = [...taken].flatMap(([key, value]) =>
     needs(key, value)
@@ -279,9 +317,10 @@ export function settle(
   if (canWait) {
     const { size } = waiting;
     for (const { value, needed } of missing) {
-      // Doses alone do not say more of their treatment than whose they are.
-      const { doses = [] } = kindOf(needed) === "treatments" ? (value as Doses) : {};
-      for (const key of [needed, ...doses.map((d) => `profiles/${d.profileId}`)])
+      // Doses alone do not say more of their treatment than whose it is.
+      const alone = kindOf(needed) === "treatments" ? (value as Doses) : { doses: [] };
+      const people = [alone.profileId, ...alone.doses.map((d) => d.profileId)];
+      for (const key of [needed, ...people.flatMap((id) => (id ? [`profiles/${id}`] : []))])
         if (!isThere(key) && !awaited.has(key)) waiting.add(key);
     }
     follow(waiting);

@@ -2,16 +2,22 @@ import "fake-indexeddb/auto";
 import { beforeEach, expect, test } from "bun:test";
 import { dosesOn, recordId } from "../reminders/schedule";
 import {
+  allItems,
+  allProfiles,
   allTreatments,
   deleteIntake,
+  deleteProfile,
+  deleteTreatment,
+  getKv,
   intakesOn,
   putIntake,
   putItem,
+  putProfile,
   putTreatment,
   saveTreatment,
   wipeAll,
 } from "./db";
-import type { Intake, Item, Treatment } from "./model";
+import type { Intake, Item, Profile, Treatment } from "./model";
 
 const treatment: Treatment = {
   id: "t",
@@ -160,6 +166,45 @@ test("a treatment deleted elsewhere and saved again has its doses", async () => 
   await saveTreatment({ ...edited, profileId: "bob" }, today, treatment, { doses: [taken] });
   expect(await seenBy("alice")).toEqual([["08:00", "taken"]]);
   expect(await seenBy("bob")).toEqual([["08:00", undefined]]);
+});
+
+const alice: Profile = { id: "alice", name: "Alice", color: "#b45309", createdAt: "2026-01-01" };
+
+test("a treatment deleted elsewhere comes back with the doses it had then, not those the form saw", async () => {
+  const edited = { ...treatment, notes: "with water" };
+  // Undone, then deleted, in the other window.
+  await putTreatment(treatment);
+  await putIntake(taken);
+  await deleteIntake(taken.id);
+  await deleteTreatment("t");
+  await saveTreatment(edited, today, treatment, { doses: [taken] });
+  expect(await seenBy("alice")).toEqual([["08:00", undefined]]);
+  // Recorded, then deleted with its person.
+  await putProfile(alice);
+  await putIntake(taken);
+  await deleteProfile("alice");
+  expect(await allTreatments()).toEqual([]);
+  await saveTreatment(edited, today, treatment, { person: alice, doses: [] });
+  expect(await seenBy("alice")).toEqual([["08:00", "taken"]]);
+  expect(await allProfiles()).toEqual([alice]);
+  // They are forgotten after a day.
+  const { now } = Date;
+  Date.now = () => now() + 25 * 3600_000;
+  await deleteTreatment("other");
+  Date.now = now;
+  expect(Object.keys((await getKv<object>("deletedDoses")) ?? {})).toEqual(["other"]);
+});
+
+test("a box given to someone else in another window does not bring its first person back", async () => {
+  const box = { id: "a", profileId: "alice", name: "Box" } as Item;
+  await putItem({ ...box, profileId: "bob" });
+  await putItem({ ...box, notes: "Top shelf" }, box, alice);
+  expect(await allItems()).toEqual([{ ...box, profileId: "bob", notes: "Top shelf" }]);
+  expect(await allProfiles()).toEqual([]);
+  // Nor does a treatment.
+  await putTreatment({ ...treatment, profileId: "bob" });
+  await saveTreatment({ ...treatment, notes: "x" }, today, treatment, { person: alice });
+  expect(await allProfiles()).toEqual([]);
 });
 
 test("a dose recorded in a treatment an earlier version moved does not write over the first person's", () => {
