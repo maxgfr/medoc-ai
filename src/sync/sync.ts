@@ -7,6 +7,7 @@
 import { type Adapter, createKeep, KeepError } from "localkeep";
 import { exchange, shareProfiles } from "../db/db";
 import type { Treatment } from "../db/model";
+import { createTranslator, initialLocale } from "../i18n";
 import {
   idleProfiles,
   isRecord,
@@ -20,7 +21,6 @@ import {
   toRecords,
 } from "./records";
 import { APPLIED_EVENT } from "./switch";
-import { beingWritten } from "./writing";
 
 export { mountPanel } from "localkeep/panel";
 
@@ -63,7 +63,6 @@ export const adapter: Adapter = {
   },
 
   async apply({ put, remove, expected, signal, wrote }) {
-    const writing = await beingWritten();
     let isDone = false;
     let isAsGiven = true;
     await exchange((rows, shared) => {
@@ -75,13 +74,16 @@ export const adapter: Adapter = {
         return undefined;
       // Outside a sync, a version that is put back: nothing else is to come.
       const canWait = keep.state.syncing;
-      const next = settle(here, { put, remove }, { pending, writing, canWait });
+      const next = settle(here, { put, remove }, { pending, canWait });
       if (!next) return undefined;
+      if (next.withoutDoses !== undefined) {
+        const t = createTranslator(initialLocale(document.documentElement.lang.slice(0, 2), null));
+        throw new KeepError("data", t("sync.copyWithoutDoses", { name: next.withoutDoses }));
+      }
       isDone = true;
       ({ isAsGiven } = next);
       const changes = toChanges(rows, next.put, next.remove);
-      if (changes.put.profiles.length)
-        changes.remove.profiles.push(...[...idle].filter((id) => !writing.has(`profiles/${id}`)));
+      if (changes.put.profiles.length) changes.remove.profiles.push(...idle);
       return changes;
     });
     if (!isDone || isAsGiven) return isDone;

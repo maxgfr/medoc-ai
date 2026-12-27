@@ -371,10 +371,10 @@ test("what is being typed stays when the box changes, and when it is deleted els
   await phone.getByRole("button", { name: "Yes" }).click();
   await expect(phone).toHaveURL(/#\/cabinet$/);
   await sync(phone);
-  const sha = github.files.get(FILE)?.sha;
   await comeBack(page);
-  await expect.poll(() => github.files.get(FILE)?.sha).not.toBe(sha);
+  await expect(page.getByText(/^This was deleted.* Save it to put it back/)).toBeVisible();
   await expect(notes).toHaveValue("Give at noon");
+  await expect(notes).toBeFocused();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/#\/cabinet$/);
   await sync(page);
@@ -399,7 +399,7 @@ test("what is being typed stays when the box changes, and when it is deleted els
   await phone.context().close();
 });
 
-test("a plan being written in another tab is not taken away", async ({
+test("a plan being written in another tab is put back with its doses", async ({
   page,
   context,
   browser,
@@ -419,6 +419,8 @@ test("a plan being written in another tab is not taken away", async ({
   await expect(phone).toHaveURL(/#\/treatments$/);
   await sync(phone);
   await sync(page);
+  expect((await stored(page)).treatments).toEqual([]);
+  await expect(other.getByText(/^This was deleted.* Save it to put it back/)).toBeVisible();
   await other.getByRole("button", { name: "Save" }).click();
   await expect(other).toHaveURL(/#\/treatments$/);
   await sync(page);
@@ -447,7 +449,9 @@ test("a backup restored replaces the others' data too, and undoing it brings it 
   await page
     .locator('input[type="file"][accept="application/json,.json"]')
     .setInputFiles({ name: "b.json", mimeType: "application/json", buffer: readFileSync(file) });
-  await expect(page.getByText(/At the next sync, .* share your storage too/).first()).toBeVisible();
+  await expect(
+    page.getByText(/share your storage follow at their next sync/).first(),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Replace" }).click();
   await expect(page.getByText("Backup restored.")).toBeVisible();
   await sync(page);

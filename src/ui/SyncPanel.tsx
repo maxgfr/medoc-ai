@@ -21,7 +21,13 @@ export function SyncPanel() {
     sync.load().then(
       ({ keep, mountPanel }) => {
         if (active && parent.current)
-          unmount = mountPanel(parent.current, keep, { heading: 3, files: false, lang: locale });
+          unmount = mountPanel(parent.current, keep, {
+            heading: 3,
+            files: false,
+            lang: locale,
+            // A record does not say when it was changed: which one shows is not a matter of date.
+            messages: { asideHint: t("sync.asideHint") },
+          });
       },
       () => {
         if (!active) return;
@@ -33,7 +39,7 @@ export function SyncPanel() {
       active = false;
       unmount();
     };
-  }, [open, locale]);
+  }, [open, locale, t]);
 
   return (
     <div className="grid gap-3 border-t border-stone-200 pt-4 dark:border-stone-800">

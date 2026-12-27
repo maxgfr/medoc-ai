@@ -23,7 +23,7 @@ import {
   allProfiles,
   allTreatments,
   getKv,
-  putProfile,
+  makeProfile,
   setKv,
 } from "../db/db";
 import { type Item, PROFILE_COLORS, type Profile, type Treatment, uid } from "../db/model";
@@ -98,7 +98,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       // A full storage must not keep the app from starting: the profile lives in memory then.
-      await putProfile(me).catch(() => {});
+      await makeProfile(me).catch(() => {});
       ps = [me];
     }
     const stored = await getKv<string>("activeProfile");

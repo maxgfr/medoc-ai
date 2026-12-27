@@ -44,18 +44,21 @@ export function Today({ date }: { date?: string }) {
     const id = d.intake?.id ?? recordId(d.treatment, d.date, d.time, loaded?.intakes ?? []);
     const ok = await kept(
       status === null
-        ? deleteIntake(id)
-        : putIntake({
-            id,
-            treatmentId: d.treatment.id,
-            profileId: d.treatment.profileId,
-            date: d.date,
-            time: d.time,
-            status,
-            at: new Date().toISOString(),
-            amount: d.amount,
-            unit: d.unit,
-          }),
+        ? deleteIntake(id, d.intake)
+        : putIntake(
+            {
+              id,
+              treatmentId: d.treatment.id,
+              profileId: d.treatment.profileId,
+              date: d.date,
+              time: d.time,
+              status,
+              at: new Date().toISOString(),
+              amount: d.amount,
+              unit: d.unit,
+            },
+            d.intake ?? null,
+          ),
     );
     setUnsaved(!ok);
     // The list stays in place while it is read again: no spinner under the finger.

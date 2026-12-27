@@ -44,11 +44,11 @@ Every AI call goes straight from your browser with your key, and falls under you
 
 ### A storage of your own
 
-It is off until you set it up in _Settings → Your data_: until then, nothing of it is loaded and nothing is sent. The storage is GitHub, GitLab, Codeberg, S3, WebDAV, or a folder of yours, synced by Google Drive or iCloud for example. [localkeep](https://github.com/maxgfr/localkeep) encrypts everything on the device, and your other devices join with a setup code.
+It is off until you set it up in _Settings → Your data_: until then, nothing of it runs and nothing is sent, and the encryption is only downloaded when you use it. The storage is GitHub, GitLab, Codeberg, S3, WebDAV, or a folder of yours, synced by Google Drive or iCloud for example. [localkeep](https://github.com/maxgfr/localkeep) encrypts everything on the device, and your other devices join with a setup code.
 - **Synced**: profiles, boxes, treatments and recorded doses.
 - **Never synced**: the AI settings and its key, the AI's answers, the medicine data, the profile and country in use, the reminders, and what a restore replaced.
-- **What the storage can see**: that it holds a file of this app, its size and when it changes. Whoever has the setup code can read everything: keep it like a password. If you lose it, and every device, nobody can open the copy.
-- **Two devices**: changes to different fields are both kept. When both changed the same one, one version is shown and the other is set aside in the panel. A dose recorded as taken on one device is taken. A person or a treatment deleted on one device stays when another one changed something of theirs meanwhile.
+- **What the storage can see**: that it holds a file of this app, its size and when it changes. Whoever has the setup code (and, for a folder, can open it) can read and change everything: keep it like a password. If you lose it, and every device, nobody can open the copy.
+- **Two devices**: changes to different fields are both kept. When both changed the same one, one version is shown and the other is set aside in the panel. A dose recorded as taken on one device is taken. A person or a treatment deleted on one device stays when another one changed something of theirs meanwhile. What you are writing in something deleted elsewhere stays on screen, and saving it puts it back.
 - **Delete everything** acts on this device only: the copy on your storage stays there until you delete it.
 
 ## Countries and data

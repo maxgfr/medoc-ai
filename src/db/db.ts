@@ -139,12 +139,18 @@ export async function allItems(): Promise<Item[]> {
   return (await db()).getAll("items");
 }
 
-/** With `opened`, what the form opened with, only what was changed there is written. */
-export async function putItem(item: Item, opened?: Item): Promise<void> {
-  const tx = (await db()).transaction("items", "readwrite");
+/**
+ * With `opened`, what the form opened with, only what was changed there is written. `person` is
+ * whose box it is: deleted elsewhere while the form was being filled in, they come back with it.
+ */
+export async function putItem(item: Item, opened?: Item, person?: Profile): Promise<void> {
+  const tx = (await db()).transaction(["items", "profiles"], "readwrite");
   await atomic(tx, async () => {
-    const now = opened && (await tx.store.get(item.id));
-    await tx.store.put(now && opened ? onto(now, opened, item) : item);
+    const items = tx.objectStore("items");
+    const now = opened && (await items.get(item.id));
+    await items.put(now && opened ? onto(now, opened, item) : item);
+    if (person && !(await tx.objectStore("profiles").get(person.id)))
+      await tx.objectStore("profiles").put(person);
   });
   sync.changed();
 }
@@ -170,22 +176,44 @@ export async function putTreatment(t: Treatment): Promise<void> {
 /**
  * Saves a treatment that was edited. Given to someone else, it becomes a new one, theirs
  * from today: what the first person recorded stays with them, under a treatment that is over.
- * So does their box: the form offers each person their own only.
+ * So does their box: the form offers each person their own only. One with nothing recorded is only
+ * moved, unless another device may have recorded something in it.
  *
  * What an earlier version recorded has no amount: it takes the one the plan had until now.
  *
- * With `opened`, what the form opened with, only what was changed there is written.
+ * With `opened`, what the form opened with, only what was changed there is written. `false`,
+ * and nothing is, when that does not go with what was stored since: the hours changed on both
+ * sides, or a last day before the first one. The person has to look at it.
+ *
+ * Deleted elsewhere while the form was being filled in, it comes back with `last`: the person it
+ * is for, and its doses, as one already taken would be due again without them.
  */
 export async function saveTreatment(
   edited: Treatment,
   today = localDay(new Date()),
   opened?: Treatment,
-): Promise<void> {
-  const tx = (await db()).transaction(["treatments", "intakes", "items"], "readwrite");
+  last: { person?: Profile; doses?: Intake[] } = {},
+): Promise<boolean> {
+  const tx = (await db()).transaction(["treatments", "intakes", "items", "profiles"], "readwrite");
+  let isSaved = true;
   await atomic(tx, async () => {
     const treatments = tx.objectStore("treatments");
-    const was = await treatments.get(edited.id);
+    const stored = await treatments.get(edited.id);
+    const was = stored ?? (last.doses?.length ? opened : undefined);
     const next = was && opened ? onto(was, opened, edited) : { ...edited };
+    if (was && opened) {
+      const hours = [was, opened, edited].map((t) => JSON.stringify(t.doses));
+      const isImpossible = next.end !== undefined && next.end < next.start;
+      if (new Set(hours).size === 3 || isImpossible) {
+        isSaved = false;
+        return;
+      }
+    }
+    const profiles = tx.objectStore("profiles");
+    if (last.person && !(await profiles.get(last.person.id))) await profiles.put(last.person);
+    if (!stored)
+      for (const i of last.doses ?? [])
+        if (!(await tx.objectStore("intakes").get(i.id))) await tx.objectStore("intakes").put(i);
     if (was) {
       const intakes = tx.objectStore("intakes");
       for (const i of await intakes.index("treatmentId").getAll(was.id)) {
@@ -198,11 +226,11 @@ export async function saveTreatment(
       const box = await tx.objectStore("items").get(next.itemId);
       if (box?.profileId !== next.profileId) delete next.itemId;
     }
-    const recorded =
-      was && was.profileId !== next.profileId
-        ? await tx.objectStore("intakes").index("treatmentId").getAll(next.id)
-        : [];
-    if (!was || !recorded.some((i) => i.profileId === was.profileId)) {
+    const isGiven = was && was.profileId !== next.profileId;
+    const recorded = isGiven
+      ? await tx.objectStore("intakes").index("treatmentId").getAll(next.id)
+      : [];
+    if (!isGiven || !(sync.isSetUp() || recorded.some((i) => i.profileId === was.profileId))) {
       await treatments.put(next);
       return;
     }
@@ -215,7 +243,15 @@ export async function saveTreatment(
       createdAt: new Date().toISOString(),
     });
   });
-  sync.changed();
+  if (isSaved) sync.changed();
+  return isSaved;
+}
+
+/** Every dose recorded in a treatment; nothing once it was deleted. */
+export async function historyOf(treatmentId: string): Promise<Intake[] | undefined> {
+  const tx = (await db()).transaction(["treatments", "intakes"], "readonly");
+  if (!(await tx.objectStore("treatments").getKey(treatmentId))) return undefined;
+  return tx.objectStore("intakes").index("treatmentId").getAll(treatmentId);
 }
 
 export async function deleteTreatment(id: string): Promise<void> {
@@ -236,13 +272,31 @@ export async function intakesOf(treatmentId: string): Promise<Intake[]> {
   return (await db()).getAllFromIndex("intakes", "treatmentId", treatmentId);
 }
 
-export async function putIntake(i: Intake): Promise<void> {
-  await (await db()).put("intakes", i);
+/** Whether what is stored of a dose is still what a page showed of it (`null`: nothing). */
+const isAsSeen = (now: Intake | undefined, seen: Intake | null): boolean =>
+  now?.status === seen?.status && now?.at === seen?.at;
+
+/**
+ * With `seen`, what the page showed of this dose (`null`: nothing): what another window recorded
+ * since is not written over, but for a dose that is now said to be taken.
+ */
+export async function putIntake(i: Intake, seen?: Intake | null): Promise<void> {
+  const tx = (await db()).transaction("intakes", "readwrite");
+  await atomic(tx, async () => {
+    const now = await tx.store.get(i.id);
+    const isTaken =
+      now?.profileId === i.profileId && now.status === "skipped" && i.status === "taken";
+    if (seen === undefined || isAsSeen(now, seen) || isTaken) await tx.store.put(i);
+  });
   sync.changed();
 }
 
-export async function deleteIntake(id: string): Promise<void> {
-  await (await db()).delete("intakes", id);
+/** With `seen`, what the page showed of this dose: recorded again since, it stays. */
+export async function deleteIntake(id: string, seen?: Intake): Promise<void> {
+  const tx = (await db()).transaction("intakes", "readwrite");
+  await atomic(tx, async () => {
+    if (!seen || isAsSeen(await tx.store.get(id), seen)) await tx.store.delete(id);
+  });
   sync.changed();
 }
 
@@ -258,15 +312,16 @@ export async function setAiCache(key: string, value: unknown): Promise<void> {
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const d = await db();
+  // One transaction: a treatment deleted meanwhile is in it with its doses, or not at all.
+  const tx = (await db()).transaction(PERSONAL, "readonly");
   return {
     app: "medoc-ai",
     version: 1,
     exportedAt: new Date().toISOString(),
-    profiles: await d.getAll("profiles"),
-    items: await d.getAll("items"),
-    treatments: await d.getAll("treatments"),
-    intakes: await d.getAll("intakes"),
+    profiles: await tx.objectStore("profiles").getAll(),
+    items: await tx.objectStore("items").getAll(),
+    treatments: await tx.objectStore("treatments").getAll(),
+    intakes: await tx.objectStore("intakes").getAll(),
   };
 }
 
@@ -292,11 +347,23 @@ async function atomic(
 /** Where a restore keeps what it replaced, next to what it wrote. */
 const BEFORE_RESTORE = "beforeRestore";
 const PERSONAL = ["profiles", "items", "treatments", "intakes"] as const;
-type LastRestore = { before: Rows; restored: Rows };
+/** `made`: the profile the app made because the backup had none. */
+type LastRestore = { before: Rows; restored: Rows; made?: string };
 
 /** What the last restore replaced, while it can still be undone. */
 export async function lastRestore(): Promise<Rows | null> {
   return (await getKv<LastRestore>(BEFORE_RESTORE))?.before ?? null;
+}
+
+/** The profile the app makes when there is none. Undoing a restore that had none takes it away. */
+export async function makeProfile(p: Profile): Promise<void> {
+  const tx = (await db()).transaction(["kv", "profiles"], "readwrite");
+  await atomic(tx, async () => {
+    await tx.objectStore("profiles").put(p);
+    const last = (await tx.objectStore("kv").get(BEFORE_RESTORE)) as LastRestore | undefined;
+    if (last) await tx.objectStore("kv").put({ ...last, made: p.id }, BEFORE_RESTORE);
+  });
+  sync.changed();
 }
 
 /**
@@ -317,7 +384,8 @@ export async function importBackup(raw: unknown): Promise<Backup> {
       treatments: await tx.objectStore("treatments").getAll(),
       intakes: await tx.objectStore("intakes").getAll(),
     };
-    if (hasOwnData(before))
+    // The other devices may have what is not here yet: that is asked about, and can be undone, too.
+    if (hasOwnData(before) || sync.isSetUp())
       await tx
         .objectStore("kv")
         .put(
@@ -497,7 +565,7 @@ export async function undoRestore(): Promise<void> {
         if (before.has(id) || (s === "profiles" && used.has(id))) continue;
         if (s === "treatments" && recordedSince.has(id)) continue;
         // The one the app made because the backup had none goes too.
-        const made = s === "profiles" && !was && before.size > 0 && untouched(row as Profile);
+        const made = id === last.made && before.size > 0 && untouched(row as Profile);
         if (made || (was && equal(row, was))) await store.delete(id);
       }
       if (s === "items" || s === "treatments")

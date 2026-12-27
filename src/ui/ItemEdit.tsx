@@ -5,7 +5,7 @@ import { deleteItem, kept, putItem } from "../db/db";
 import { type Item, uid } from "../db/model";
 import { useT } from "../i18n/react";
 import { localDay } from "../reminders/schedule";
-import { useDraft, useMedicine, useWriting } from "./hooks";
+import { useDraft, useMedicine, useRow } from "./hooks";
 import { Avatar, Button, Empty, Field, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href, type ScanInfo } from "./router";
 import { useApp } from "./state";
@@ -15,13 +15,12 @@ export function ItemEdit(
 ) {
   const t = useT();
   const { items } = useApp();
-  const [shown] = useState(() => "id" in props && items.some((i) => i.id === props.id));
+  const { row: item, isGone } = useRow(items, "id" in props ? props.id : undefined);
   if ("id" in props) {
-    const item = items.find((i) => i.id === props.id);
     return item ? (
-      <ItemForm key={item.id} initial={item} />
+      <ItemForm key={item.id} initial={item} isGone={isGone} />
     ) : (
-      <Empty icon="cabinet" title={t(shown ? "common.deletedElsewhere" : "common.notFound")} />
+      <Empty icon="cabinet" title={t("common.notFound")} />
     );
   }
   return (
@@ -65,16 +64,24 @@ function NewItem({ country, med, scan }: { country: CountryId; med: string; scan
   );
 }
 
-function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }) {
+function ItemForm({
+  initial,
+  isNew = false,
+  isGone = false,
+}: {
+  initial: Item;
+  isNew?: boolean;
+  /** Deleted elsewhere. */
+  isGone?: boolean;
+}) {
   const t = useT();
   const { profiles, items, reload } = useApp();
   // A new box is made again each time the page is drawn: the first one is being filled in.
   const [first] = useState(initial);
   const stored = isNew ? first : initial;
-  const [item, setItem, isEdited] = useDraft(stored);
-  useWriting(
-    isNew || isEdited ? [`profiles/${item.profileId}`, ...(isNew ? [] : [`items/${item.id}`])] : [],
-  );
+  const { value: item, opened, change: setItem, isEdited } = useDraft(stored);
+  const person = useRow(profiles, item.profileId);
+  const people = person.row && person.isGone ? [...profiles, person.row] : profiles;
   const [confirm, setConfirm] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const duplicate =
@@ -94,7 +101,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!(await kept(putItem(item, stored)))) return setUnsaved(true);
+    if (!(await kept(putItem(item, opened, person.row)))) return setUnsaved(true);
     await reload();
     go({ name: "cabinet" }, { replace: true });
   }
@@ -103,7 +110,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
     const next = { ...item };
     if (done) next.finishedAt = new Date().toISOString();
     else delete next.finishedAt;
-    if (!(await kept(putItem(next, stored)))) return setUnsaved(true);
+    if (!(await kept(putItem(next, opened, person.row)))) return setUnsaved(true);
     await reload();
     go({ name: "cabinet" }, { replace: true });
   }
@@ -114,6 +121,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
     go({ name: "cabinet" }, { replace: true });
   }
 
+  if (isGone && !isEdited) return <Empty icon="cabinet" title={t("common.deletedElsewhere")} />;
   return (
     <form onSubmit={save} className="grid gap-4">
       <PageTitle title={item.name} subtitle={t("cabinet.itemTitle")} />
@@ -156,14 +164,14 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
             <input className="input font-mono" value={item.serial} readOnly />
           </Field>
         ) : null}
-        {profiles.length > 1 ? (
+        {people.length > 1 ? (
           <Field label={t("cabinet.profile")}>
             <select
               className="input"
               value={item.profileId}
               onChange={(e) => set("profileId", e.target.value)}
             >
-              {profiles.map((p) => (
+              {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -181,6 +189,12 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
           </Field>
         </div>
       </div>
+      {/* Next to the button: a long form hides its top. */}
+      {isGone ? (
+        <Notice tone="warn">{t("common.deletedKept")}</Notice>
+      ) : person.isGone ? (
+        <Notice tone="warn">{t("profile.deletedKept", { name: person.row?.name ?? "" })}</Notice>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" icon="check">
           {isNew ? t("common.add") : t("common.save")}
@@ -192,7 +206,7 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
         >
           {t("med.tabLeaflet")}
         </LinkButton>
-        {!isNew ? (
+        {!isNew && !isGone ? (
           <>
             <LinkButton
               variant="secondary"
@@ -227,10 +241,10 @@ function ItemForm({ initial, isNew = false }: { initial: Item; isNew?: boolean }
           </>
         ) : null}
       </div>
-      {profiles.length > 1 ? (
+      {people.length > 1 ? (
         <p className="flex items-center gap-2 text-xs text-stone-500">
           {(() => {
-            const p = profiles.find((x) => x.id === item.profileId);
+            const p = person.row;
             return p ? (
               <>
                 <Avatar name={p.name} color={p.color} size="size-5" /> {p.name}

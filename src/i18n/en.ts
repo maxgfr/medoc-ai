@@ -37,6 +37,8 @@ export const en = {
       "This site's storage in your browser is full or blocked: kept for this page only, gone after a reload.",
     notFound: "This page does not exist.",
     deletedElsewhere: "This was deleted, in another tab or on another device.",
+    deletedKept:
+      "This was deleted, in another tab or on another device. Save it to put it back, or leave the page to let it go.",
     unknownMed: "This medicine is not in the index any more.",
   },
   country: {
@@ -219,6 +221,9 @@ export const en = {
     edit: "Treatment",
     doses: "Doses",
     addDose: "Add a time",
+    hoursElsewhere:
+      "The times were changed elsewhere meanwhile: {doses}. Saving replaces them with the ones of this form.",
+    changedElsewhere: "This treatment was changed elsewhere meanwhile. Check it, then save again.",
     sameTime: "Two doses have the same time. Change one, or put both amounts in one dose.",
     time: "Time",
     amount: "Amount",
@@ -281,6 +286,8 @@ export const en = {
     title: "Profiles",
     me: "Me",
     add: "Add a person",
+    deletedKept:
+      "{name} was deleted, in another tab or on another device. Saving puts this person back.",
     name: "Name",
     color: "Color",
     active: "Active profile",
@@ -455,11 +462,14 @@ export const en = {
   sync: {
     title: "Your own storage",
     intro:
-      "Nothing you keep here leaves this device unless you set up a storage of your own: GitHub, GitLab, Codeberg, S3, WebDAV or a folder of yours, synced by Google Drive or iCloud for example. Your profiles, cabinets, treatments and recorded doses are then encrypted first, and your other devices can share them. The AI settings and their key stay on this device.",
+      "Nothing you keep here leaves this device unless you set up a storage of your own: GitHub, GitLab, Codeberg, S3, WebDAV or a folder of yours, synced by Google Drive or iCloud for example. Your profiles, cabinets, treatments and recorded doses are then encrypted first, and your other devices can share them. The AI settings and their key are never sent there: the key is only used with your provider.",
     setUp: "Set up your storage",
     notLoaded: "This part of Medoc could not be loaded. Check the connection, or reload the page.",
     restoreWarn:
-      "At the next sync, it replaces everything on the devices that share your storage too.",
+      "The devices that share your storage follow at their next sync, but keep what they changed or added since their last one.",
+    copyWithoutDoses:
+      "{name}: the doses recorded in it are not in this copy, so it was not put back",
+    asideHint: "Changed on two devices at once. One version is shown in Medoc; here is the other.",
     wiped: "The copy on your storage and your other devices keep theirs.",
     notForgotten:
       "Nothing was deleted: the settings of your storage and its safety copies could not be erased from this device. Close the other tabs of Medoc, then try again.",

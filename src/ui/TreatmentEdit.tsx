@@ -1,12 +1,12 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { CountryId } from "../../shared/schema";
 import { useNow } from "../app/clock";
-import { deleteTreatment, kept, saveTreatment } from "../db/db";
-import { type Dose, type Treatment, uid } from "../db/model";
+import { deleteTreatment, historyOf, kept, saveTreatment } from "../db/db";
+import { type Dose, type Intake, type Treatment, uid } from "../db/model";
 import { formatDate } from "../i18n";
 import { useLocale, useT } from "../i18n/react";
 import { firstDose, hasSameTime, localDay, startOf } from "../reminders/schedule";
-import { useDraft, useMedicine, useWriting } from "./hooks";
+import { useDraft, useMedicine, useRow } from "./hooks";
 import { Button, Empty, Field, Icon, LinkButton, Notice, PageTitle, Spinner } from "./kit";
 import { go, href } from "./router";
 import { useApp } from "./state";
@@ -16,13 +16,12 @@ export function TreatmentEdit(
 ) {
   const t = useT();
   const { treatments } = useApp();
-  const [shown] = useState(() => "id" in props && treatments.some((x) => x.id === props.id));
+  const { row: tr, isGone } = useRow(treatments, "id" in props ? props.id : undefined);
   if ("id" in props) {
-    const tr = treatments.find((x) => x.id === props.id);
     return tr ? (
-      <TreatmentForm key={tr.id} initial={tr} />
+      <TreatmentForm key={tr.id} initial={tr} isGone={isGone} />
     ) : (
-      <Empty icon="pill" title={t(shown ? "common.deletedElsewhere" : "common.notFound")} />
+      <Empty icon="pill" title={t("common.notFound")} />
     );
   }
   return (
@@ -62,30 +61,56 @@ function NewTreatment({ country, med, item }: { country: CountryId; med: string;
   return <TreatmentForm initial={tr} isNew />;
 }
 
-function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?: boolean }) {
+const byTime = (tr: Treatment): Treatment => ({
+  ...tr,
+  doses: [...tr.doses].sort((a, b) => a.time.localeCompare(b.time)),
+});
+
+function TreatmentForm({
+  initial,
+  isNew = false,
+  isGone = false,
+}: {
+  initial: Treatment;
+  isNew?: boolean;
+  /** Deleted elsewhere. */
+  isGone?: boolean;
+}) {
   const t = useT();
   const locale = useLocale();
-  const { reload, items, profiles } = useApp();
+  const { reload, items, profiles, treatments } = useApp();
   const now = useNow();
   // A new plan is made again each time the page is drawn: the first one is being filled in.
-  const [opened] = useState(initial);
-  const stored = isNew ? opened : initial;
-  const [written, setTr, isEdited] = useDraft(stored);
-  useWriting(
-    isNew || isEdited
-      ? [`profiles/${written.profileId}`, ...(isNew ? [] : [`treatments/${written.id}`])]
-      : [],
-  );
+  const [first] = useState(initial);
+  const stored = isNew ? first : initial;
+  const { value: written, opened, change: setTr, isEdited } = useDraft(stored);
+  const person = useRow(profiles, written.profileId);
+  const people = person.row && person.isGone ? [...profiles, person.row] : profiles;
+  /** What was recorded in it: put back without that, it would ask again for a dose already taken. */
+  const history = useRef<Intake[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each minute and with the treatments, as another tab or another device may have recorded a dose.
+  useEffect(() => {
+    void historyOf(stored.id).then(
+      (doses) => {
+        if (doses) history.current = doses;
+      },
+      () => {},
+    );
+  }, [stored.id, now, treatments]);
+  // Changed here and elsewhere: this form replaces the hours stored now, once it has shown them.
+  const areHoursElsewhere =
+    new Set([opened, stored, written].map((x) => JSON.stringify(byTime(x).doses))).size === 3;
+  const [isChanged, setChanged] = useState(false);
   // A new plan starts the day of its next dose, until someone chooses the day.
   const [startChosen, setStartChosen] = useState(!isNew);
   const tr = startChosen ? written : { ...written, start: startOf(written, now) };
-  const first = isNew ? firstDose(tr, now) : null;
+  const next = isNew ? firstDose(tr, now) : null;
   const [confirm, setConfirm] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const boxes = items.filter(
     (i) => i.profileId === tr.profileId && i.medId === tr.medId && i.country === tr.country,
   );
-  const nameOf = (id: string) => profiles.find((p) => p.id === id)?.name ?? "";
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "";
   const weekdays = t("treat.weekdays").split(",");
   // Monday first in the picker.
   const order = [1, 2, 3, 4, 5, 6, 0];
@@ -105,10 +130,20 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
 
   async function store(next: Treatment) {
     if (sameTime) return;
-    const doses = [...next.doses].sort((a, b) => a.time.localeCompare(b.time));
-    if (!(await kept(saveTreatment({ ...next, doses }, undefined, stored))))
-      return setUnsaved(true);
+    let isSaved = true;
+    const write = saveTreatment(
+      byTime(next),
+      undefined,
+      byTime(areHoursElsewhere ? { ...opened, doses: stored.doses } : opened),
+      { ...(person.row ? { person: person.row } : {}), doses: history.current },
+    ).then((said) => {
+      isSaved = said;
+    });
+    if (!(await kept(write))) return setUnsaved(true);
     await reload();
+    // What was stored elsewhere is on screen now: the person looks at it before saving again.
+    setChanged(!isSaved);
+    if (!isSaved) return;
     go({ name: "treatments" }, { replace: true });
   }
 
@@ -123,6 +158,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
     go({ name: "treatments" }, { replace: true });
   }
 
+  if (isGone && !isEdited) return <Empty icon="pill" title={t("common.deletedElsewhere")} />;
   return (
     <form onSubmit={save} className="grid gap-4">
       <PageTitle title={tr.name} subtitle={isNew ? t("treat.new") : t("treat.edit")} />
@@ -251,11 +287,11 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
             />
           </Field>
         </div>
-        {first ? (
+        {next ? (
           <p className="text-sm text-stone-600 dark:text-stone-300" role="status">
             {t("treat.firstDose", {
-              date: formatDate(locale, first.date, "long"),
-              time: first.time,
+              date: formatDate(locale, next.date, "long"),
+              time: next.time,
             })}
           </p>
         ) : null}
@@ -283,14 +319,14 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
             onChange={(e) => setOpt("notes", e.target.value)}
           />
         </Field>
-        {profiles.length > 1 ? (
+        {people.length > 1 ? (
           <Field label={t("cabinet.profile")}>
             <select
               className="input"
               value={tr.profileId}
               onChange={(e) => setTr((p) => ({ ...p, profileId: e.target.value }))}
             >
-              {profiles.map((p) => (
+              {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -305,6 +341,23 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
         ) : null}
       </section>
 
+      {/* Next to the button: a long form hides its top. */}
+      {isGone ? (
+        <Notice tone="warn">{t("common.deletedKept")}</Notice>
+      ) : person.isGone ? (
+        <Notice tone="warn">{t("profile.deletedKept", { name: person.row?.name ?? "" })}</Notice>
+      ) : null}
+      {areHoursElsewhere ? (
+        <Notice tone="warn">
+          {t("treat.hoursElsewhere", {
+            doses: byTime(stored)
+              .doses.map((d) => `${d.time} ${d.amount} ${d.unit}`)
+              .join(", "),
+          })}
+        </Notice>
+      ) : isChanged ? (
+        <Notice tone="warn">{t("treat.changedElsewhere")}</Notice>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" icon="check">
           {t("common.save")}
@@ -316,7 +369,7 @@ function TreatmentForm({ initial, isNew = false }: { initial: Treatment; isNew?:
         >
           {t("med.tabLeaflet")}
         </LinkButton>
-        {!isNew ? (
+        {!isNew && !isGone ? (
           <>
             <Button
               variant="ghost"

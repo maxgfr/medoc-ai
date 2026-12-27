@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { dosesOn, recordId } from "../reminders/schedule";
 import {
   allTreatments,
+  deleteIntake,
   intakesOn,
   putIntake,
   putItem,
@@ -114,6 +115,51 @@ test("changing a dose does not change what was recorded before", async () => {
     ["08:00", "2", "x"],
     ["09:00", "3", "x"],
   ]);
+});
+
+test("a dose recorded in another window meanwhile is not written over", async () => {
+  await putTreatment(treatment);
+  const statusNow = async () => (await intakesOn(today))[0]?.status;
+  const skipped = { ...taken, status: "skipped", at: "2026-10-15T08:00:05Z" } as const;
+  // Both windows showed it as not recorded.
+  await putIntake(taken, null);
+  await putIntake(skipped, null);
+  expect(await statusNow()).toBe("taken");
+  // Nor undone by a window that shows another record.
+  await deleteIntake(taken.id, skipped);
+  expect(await statusNow()).toBe("taken");
+  await deleteIntake(taken.id, taken);
+  expect(await statusNow()).toBeUndefined();
+  // Taken in one of them is taken.
+  await putIntake(skipped, null);
+  await putIntake(taken, null);
+  expect(await statusNow()).toBe("taken");
+});
+
+test("a form does not write over hours, or make impossible dates of, a plan changed meanwhile", async () => {
+  await putTreatment(treatment);
+  const evening = { time: "20:00", amount: "1", unit: "x" };
+  const now = { ...treatment, doses: [...treatment.doses, evening], start: "2026-11-01" };
+  await putTreatment(now);
+  const more = { ...treatment, doses: [{ time: "08:00", amount: "2", unit: "x" }] };
+  expect(await saveTreatment(more, today, treatment)).toBe(false);
+  const over = { ...treatment, end: "2026-10-20" };
+  expect(await saveTreatment(over, today, treatment)).toBe(false);
+  expect(await allTreatments()).toEqual([now]);
+  // What was not changed on both sides is saved.
+  expect(await saveTreatment({ ...treatment, notes: "with water" }, today, treatment)).toBe(true);
+  expect(await allTreatments()).toEqual([{ ...now, notes: "with water" }]);
+});
+
+test("a treatment deleted elsewhere and saved again has its doses", async () => {
+  const edited = { ...treatment, notes: "with water" };
+  expect(await saveTreatment(edited, today, treatment, { doses: [taken] })).toBe(true);
+  expect(await seenBy("alice")).toEqual([["08:00", "taken"]]);
+  // Given to someone else in the same form, too.
+  await wipeAll();
+  await saveTreatment({ ...edited, profileId: "bob" }, today, treatment, { doses: [taken] });
+  expect(await seenBy("alice")).toEqual([["08:00", "taken"]]);
+  expect(await seenBy("bob")).toEqual([["08:00", undefined]]);
 });
 
 test("a dose recorded in a treatment an earlier version moved does not write over the first person's", () => {

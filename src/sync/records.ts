@@ -17,6 +17,7 @@ import {
   Treatment,
   untouched,
 } from "../db/model";
+import { intakeId } from "../reminders/schedule";
 
 /** `profiles/<id>`, `items/<id>`, `treatments/<id>`, `intakes/<id of the treatment>`. */
 export type Records = Map<string, unknown>;
@@ -149,20 +150,42 @@ function mergeDose(a: Intake, b: Intake): Intake {
   return JSON.stringify(a) < JSON.stringify(b) ? a : b;
 }
 
+/** Two people can have recorded the same hour of one treatment, given to one by the other. */
+const forPerson = (d: Intake): string =>
+  `${intakeId(d.treatmentId, d.date, d.time)}:${d.profileId}`;
+
+/** Not touched: its amount, that an earlier version did not write, may have been added (`saveTreatment`). */
+function isUntouched(d: Intake, was: Intake | undefined): boolean {
+  if (was?.amount !== undefined) return same(d, was);
+  const { amount: _amount, unit: _unit, ...rest } = d;
+  return same(d, was) || same(rest, was);
+}
+
 /** Dose by dose: each device keeps what it recorded, and what it undid stays undone. */
 function mergeDoses(base: Doses | undefined, mine: Doses, theirs: Doses): Doses {
-  const index = (side: Doses | undefined) => new Map(side?.doses.map((d) => [d.id, d]));
-  const [from, here, there] = [index(base), index(mine), index(theirs)];
-  const doses: Intake[] = [];
-  for (const id of new Set([...here.keys(), ...there.keys()])) {
-    const [was, a, b] = [from.get(id), here.get(id), there.get(id)];
-    if (a && b) doses.push(same(a, was) ? b : same(b, was) ? a : mergeDose(a, b));
-    else {
-      const left = a ?? b;
-      if (left && !same(left, was)) doses.push(left);
+  const index = (side: Doses | undefined) => {
+    const doses = new Map<string, Intake>();
+    for (const d of side?.doses ?? []) {
+      const key = d.id === intakeId(d.treatmentId, d.date, d.time) ? forPerson(d) : d.id;
+      const other = doses.get(key);
+      doses.set(key, other ? mergeDose(other, d) : d);
     }
+    return doses;
+  };
+  const [from, here, there] = [index(base), index(mine), index(theirs)];
+  const doses = new Map<string, Intake>();
+  // In the same order on both devices: of two people, the first one keeps the id.
+  for (const key of [...new Set([...here.keys(), ...there.keys()])].sort()) {
+    const [was, a, b] = [from.get(key), here.get(key), there.get(key)];
+    const left = a ?? b;
+    let dose: Intake | undefined;
+    if (a && b) dose = same(a, was) ? b : same(b, was) ? a : mergeDose(a, b);
+    else if (left && !isUntouched(left, was)) dose = left;
+    if (!dose) continue;
+    const { id } = dose;
+    doses.set(doses.has(id) ? key : id, doses.has(id) ? { ...dose, id: key } : dose);
   }
-  return { doses: doses.sort(byId) };
+  return { doses: [...doses.values()].sort(byId) };
 }
 
 /** Field by field. `undefined` when both changed the same one: one is shown, the other set aside. */
@@ -206,22 +229,19 @@ export const nothingPending = (): Pending => ({
 });
 
 /**
- * What to write of what a sync brings, so that everything that is kept can be seen: a box or a
+ * What to write of what comes, so that everything that is kept can be seen: a box or a
  * treatment has its person, a treatment its doses. A person or a treatment deleted on one device,
  * where another one added or changed something meanwhile, is not deleted.
  *
  * `undefined` when something deleted here has to come back first: `pending.waiting` says what the
- * storage has to keep, and nothing is to be written before.
+ * storage has to keep, and nothing is to be written before. When nothing else is to come (a copy
+ * that is put back), `withoutDoses` is a treatment that would come back as if none was taken.
  */
 export function settle(
   here: Records,
   { put, remove }: { put: Records; remove: string[] },
-  {
-    pending,
-    writing,
-    canWait,
-  }: { pending: Pending; writing: ReadonlySet<string>; canWait: boolean },
-): { put: Records; remove: string[]; isAsGiven: boolean } | undefined {
+  { pending, canWait }: { pending: Pending; canWait: boolean },
+): { put: Records; remove: string[]; isAsGiven: boolean; withoutDoses?: string } | undefined {
   const { unreadable, waiting, awaited } = pending;
   const taken: Records = new Map();
   for (const [key, value] of put)
@@ -241,10 +261,10 @@ export function settle(
   };
   follow(unreadable);
 
-  const leaving = new Set(remove.filter((key) => !writing.has(key)));
+  const leaving = new Set(remove);
   for (let more = true; more; ) {
     more = false;
-    for (const [key, value] of [...here, ...taken])
+    for (const [key, value] of new Map([...here, ...taken]))
       if (!leaving.has(key))
         for (const needed of needs(key, value)) more = leaving.delete(needed) || more;
   }
@@ -258,12 +278,19 @@ export function settle(
   );
   if (canWait) {
     const { size } = waiting;
-    for (const { needed } of missing) if (!awaited.has(needed)) waiting.add(needed);
+    for (const { value, needed } of missing) {
+      // Doses alone do not say more of their treatment than whose they are.
+      const { doses = [] } = kindOf(needed) === "treatments" ? (value as Doses) : {};
+      for (const key of [needed, ...doses.map((d) => `profiles/${d.profileId}`)])
+        if (!isThere(key) && !awaited.has(key)) waiting.add(key);
+    }
     follow(waiting);
     if (waiting.size > size) return undefined;
   }
+  let withoutDoses: string | undefined;
   for (const { key, value, needed } of missing) {
     if (waiting.has(needed) || isThere(needed)) continue;
+    if (kindOf(needed) === "intakes" && !canWait) withoutDoses = (value as Treatment).name;
     // Nobody has it any more.
     if (kindOf(needed) === "profiles") {
       const count = [...here.keys(), ...taken.keys()].filter(
@@ -285,5 +312,10 @@ export function settle(
   // Deleted again one day, it is waited for again. But for a treatment that nobody has: its doses
   // are not asked for twice at each sync.
   for (const key of awaited) if (isThere(key) || kindOf(key) !== "treatments") awaited.delete(key);
-  return { put: taken, remove: [...leaving], isAsGiven };
+  return {
+    put: taken,
+    remove: [...leaving],
+    isAsGiven,
+    ...(withoutDoses === undefined ? {} : { withoutDoses }),
+  };
 }

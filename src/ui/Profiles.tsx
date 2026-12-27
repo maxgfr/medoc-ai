@@ -1,8 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { deleteProfile, kept, putProfile } from "../db/db";
-import { onto, PROFILE_COLORS, type Profile, uid } from "../db/model";
+import { PROFILE_COLORS, type Profile, uid } from "../db/model";
 import { useT } from "../i18n/react";
-import { useWriting } from "./hooks";
+import { useDraft, useRow } from "./hooks";
 import { Avatar, Button, Field, Icon, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
 
@@ -10,12 +10,9 @@ export function Profiles() {
   const t = useT();
   const { profiles, active, setActive, reload, items, treatments } = useApp();
   const [name, setName] = useState("");
-  const [draft, setDraft] = useState<{ opened: Profile; value: Profile } | null>(null);
-  const stored = profiles.find((p) => p.id === draft?.opened.id);
-  // What was not changed here follows what another tab or another device stored since.
-  const editing = draft && stored ? onto(stored, draft.opened, draft.value) : null;
-  const setEditing = (p: Profile | null) => setDraft(p && { opened: stored ?? p, value: p });
-  useWriting(draft ? [`profiles/${draft.opened.id}`] : []);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { row: stored, isGone } = useRow(profiles, editing ?? undefined);
+  const done = () => setEditing(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
 
@@ -34,15 +31,6 @@ export function Profiles() {
     setName("");
   }
 
-  async function saveEdit(e: FormEvent) {
-    e.preventDefault();
-    if (!stored || !editing?.name.trim()) return;
-    if (!(await kept(putProfile({ ...editing, name: editing.name.trim() }, stored))))
-      return setUnsaved(true);
-    setEditing(null);
-    await reload();
-  }
-
   async function remove(id: string) {
     if (!(await kept(deleteProfile(id)))) return setUnsaved(true);
     setConfirm(null);
@@ -54,42 +42,14 @@ export function Profiles() {
       <PageTitle title={t("profile.title")} subtitle={t("profile.hint")} />
       {unsaved ? <Notice tone="error">{t("common.notStored")}</Notice> : null}
       <ul className="card divide-y divide-stone-100 p-0 dark:divide-stone-800">
-        {profiles.map((p) => {
+        {(isGone && stored ? [...profiles, stored] : profiles).map((p) => {
           const count =
             items.filter((i) => i.profileId === p.id && !i.finishedAt).length +
             treatments.filter((x) => x.profileId === p.id).length;
           return (
-            <li key={p.id} className="px-4 py-3">
-              {editing?.id === p.id ? (
-                <form onSubmit={saveEdit} className="grid gap-3">
-                  <Field label={t("profile.name")}>
-                    <input
-                      className="input"
-                      value={editing.name}
-                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                    />
-                  </Field>
-                  <fieldset className="flex flex-wrap gap-2">
-                    <legend className="sr-only">{t("profile.color")}</legend>
-                    {PROFILE_COLORS.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        aria-pressed={editing.color === c}
-                        aria-label={c}
-                        onClick={() => setEditing({ ...editing, color: c })}
-                        className={`size-8 rounded-full ${editing.color === c ? "ring-2 ring-offset-2 ring-stone-900 dark:ring-white" : ""}`}
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </fieldset>
-                  <div className="flex gap-2">
-                    <Button type="submit">{t("common.save")}</Button>
-                    <Button variant="ghost" onClick={() => setEditing(null)}>
-                      {t("common.cancel")}
-                    </Button>
-                  </div>
-                </form>
+            <li key={p.id} className="px-4 py-3 empty:hidden">
+              {editing === p.id ? (
+                <ProfileForm key={p.id} stored={p} isGone={isGone} onDone={done} />
               ) : (
                 <div className="flex items-center gap-3">
                   <button
@@ -114,7 +74,7 @@ export function Profiles() {
                     type="button"
                     className="rounded-lg p-2 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
                     aria-label={t("common.edit")}
-                    onClick={() => setDraft({ opened: p, value: p })}
+                    onClick={() => setEditing(p.id)}
                   >
                     <Icon name="edit" className="size-4" />
                   </button>
@@ -167,5 +127,65 @@ export function Profiles() {
         </Button>
       </form>
     </div>
+  );
+}
+
+function ProfileForm({
+  stored,
+  isGone,
+  onDone,
+}: {
+  stored: Profile;
+  /** Deleted elsewhere. */
+  isGone: boolean;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const { reload } = useApp();
+  const { value, opened, change, isEdited } = useDraft(stored);
+  const [unsaved, setUnsaved] = useState(false);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!value.name.trim()) return;
+    if (!(await kept(putProfile({ ...value, name: value.name.trim() }, opened))))
+      return setUnsaved(true);
+    onDone();
+    await reload();
+  }
+
+  if (isGone && !isEdited) return null;
+  return (
+    <form onSubmit={save} className="grid gap-3">
+      {isGone ? <Notice tone="warn">{t("common.deletedKept")}</Notice> : null}
+      {unsaved ? <Notice tone="error">{t("common.notStored")}</Notice> : null}
+      <Field label={t("profile.name")}>
+        <input
+          className="input"
+          value={value.name}
+          onChange={(e) => change((p) => ({ ...p, name: e.target.value }))}
+        />
+      </Field>
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="sr-only">{t("profile.color")}</legend>
+        {PROFILE_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-pressed={value.color === c}
+            aria-label={c}
+            onClick={() => change((p) => ({ ...p, color: c }))}
+            className={`size-8 rounded-full ${value.color === c ? "ring-2 ring-offset-2 ring-stone-900 dark:ring-white" : ""}`}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+      </fieldset>
+      <div className="flex gap-2">
+        <Button type="submit">{t("common.save")}</Button>
+        <Button variant="ghost" onClick={onDone}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </form>
   );
 }

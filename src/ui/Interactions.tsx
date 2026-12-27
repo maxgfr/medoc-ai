@@ -26,20 +26,20 @@ type Result = Awaited<ReturnType<typeof interactions>> & {
   read: number;
 };
 
+interface Med {
+  country: CountryId;
+  id: string;
+  name: string;
+}
+
 export function Interactions() {
-  const t = useT();
-  const locale = useLocale();
   const { active } = useApp();
   const { items, treatments } = useMine();
-  const { ready, ctx } = useAiContext();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
   const today = localDay(new Date());
 
   // One entry per medicine: open boxes and ongoing treatments.
   const meds = useMemo(() => {
-    const out = new Map<string, { country: CountryId; id: string; name: string }>();
+    const out = new Map<string, Med>();
     for (const i of items)
       if (!i.finishedAt)
         out.set(`${i.country}:${i.medId}`, { country: i.country, id: i.medId, name: i.name });
@@ -48,6 +48,20 @@ export function Interactions() {
         out.set(`${tr.country}:${tr.medId}`, { country: tr.country, id: tr.medId, name: tr.name });
     return [...out.values()];
   }, [items, treatments, today]);
+
+  // An answer, or one being waited for, is about these medicines of this person only.
+  const about = JSON.stringify([active.id, ...meds.map((m) => `${m.country}:${m.id}`).sort()]);
+  return <Check key={about} meds={meds} />;
+}
+
+function Check({ meds }: { meds: Med[] }) {
+  const t = useT();
+  const locale = useLocale();
+  const { active } = useApp();
+  const { ready, ctx } = useAiContext();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function run() {
     if (!ctx) return;

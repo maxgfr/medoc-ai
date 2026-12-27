@@ -79,6 +79,29 @@ test("interactions between a profile's medicines, read by the model from both do
   // The cited section of a medicine the model was not given (m9) is dropped.
   await expect(page.getByText(/Sources:.*4\.5\. Interactions/)).toBeVisible();
   await expect(page.getByText("m9:rcp-1")).toHaveCount(0);
+
+  // A third medicine, stored by another tab: the answer was not about it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open("medoc-ai", 1);
+        request.onsuccess = () => {
+          const tx = request.result.transaction("items", "readwrite");
+          const items = tx.objectStore("items");
+          const all = items.getAll();
+          all.onsuccess = () =>
+            items.put({ ...all.result[0], id: "third", medId: "1", name: "ASPIRINE" });
+          tx.oncomplete = () => {
+            request.result.close();
+            document.dispatchEvent(new Event("visibilitychange"));
+            resolve();
+          };
+        };
+      }),
+  );
+  await expect(page.getByRole("link", { name: "ASPIRINE" })).toBeVisible();
+  await expect(page.getByText("Précaution d'emploi")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Vérifier les interactions" })).toBeVisible();
 });
 
 test("a backup restores the cabinet after everything was deleted", async ({ page }) => {

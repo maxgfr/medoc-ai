@@ -39,6 +39,8 @@ export const fr = {
       "Le stockage de ce site dans votre navigateur est plein ou bloqué : gardé pour cette page seulement, perdu au rechargement.",
     notFound: "Cette page n'existe pas.",
     deletedElsewhere: "Ceci a été supprimé, dans un autre onglet ou sur un autre appareil.",
+    deletedKept:
+      "Ceci a été supprimé, dans un autre onglet ou sur un autre appareil. Enregistrez pour le remettre, ou quittez la page pour y renoncer.",
     unknownMed: "Ce médicament n'est plus dans l'index.",
   },
   country: {
@@ -228,6 +230,10 @@ export const fr = {
     edit: "Traitement",
     doses: "Prises",
     addDose: "Ajouter une heure",
+    hoursElsewhere:
+      "Les heures ont été modifiées ailleurs entre-temps : {doses}. Enregistrer les remplace par celles de ce formulaire.",
+    changedElsewhere:
+      "Ce traitement a été modifié ailleurs entre-temps. Vérifiez-le, puis enregistrez à nouveau.",
     sameTime:
       "Deux prises ont la même heure. Changez-en une, ou mettez les deux quantités dans une seule prise.",
     time: "Heure",
@@ -291,6 +297,8 @@ export const fr = {
     title: "Profils",
     me: "Moi",
     add: "Ajouter une personne",
+    deletedKept:
+      "{name} a été supprimé, dans un autre onglet ou sur un autre appareil. Enregistrer remet cette personne.",
     name: "Prénom",
     color: "Couleur",
     active: "Profil actif",
@@ -469,12 +477,16 @@ export const fr = {
   sync: {
     title: "Votre propre stockage",
     intro:
-      "Rien de ce que vous gardez ici ne quitte cet appareil, sauf si vous configurez un stockage à vous : GitHub, GitLab, Codeberg, S3, WebDAV ou un dossier à vous, synchronisé par Google Drive ou iCloud par exemple. Vos profils, armoires, traitements et prises notées sont alors chiffrés avant, et vos autres appareils peuvent les partager. Les réglages de l'IA et leur clé restent sur cet appareil.",
+      "Rien de ce que vous gardez ici ne quitte cet appareil, sauf si vous configurez un stockage à vous : GitHub, GitLab, Codeberg, S3, WebDAV ou un dossier à vous, synchronisé par Google Drive ou iCloud par exemple. Vos profils, armoires, traitements et prises notées sont alors chiffrés avant, et vos autres appareils peuvent les partager. Les réglages de l'IA et leur clé n'y sont jamais envoyés : elle ne sert qu'avec votre fournisseur.",
     setUp: "Configurer votre stockage",
     notLoaded:
       "Cette partie de Medoc n'a pas pu être chargée. Vérifiez la connexion, ou rechargez la page.",
     restoreWarn:
-      "À la prochaine synchronisation, elle remplace aussi tout sur les appareils qui partagent votre stockage.",
+      "Les appareils qui partagent votre stockage suivent à leur prochaine synchronisation, mais gardent ce qu'ils ont modifié ou ajouté depuis la dernière.",
+    copyWithoutDoses:
+      "{name} : les prises notées dedans ne sont pas dans cette copie, il n'a donc pas été remis",
+    asideHint:
+      "Modifié sur deux appareils à la fois. Une version est affichée dans Medoc ; voici l'autre.",
     wiped: "La copie sur votre stockage et vos autres appareils gardent les leurs.",
     notForgotten:
       "Rien n'a été supprimé : les réglages de votre stockage et ses copies de sécurité n'ont pas pu être effacés de cet appareil. Fermez les autres onglets de Medoc, puis réessayez.",

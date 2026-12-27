@@ -7,12 +7,14 @@ import {
   allTreatments,
   deleteItem,
   deleteProfile,
+  deleteTreatment,
   exportBackup,
   importBackup,
   kept,
   type LocalDataset,
   lastRestore,
   localMedicine,
+  makeProfile,
   putIntake,
   putItem,
   putProfile,
@@ -77,6 +79,46 @@ test("a form saves its own changes only, over what was stored since it opened", 
   await wipeAll();
   await putItem({ ...box, lot: "L1" }, box);
   expect(await allItems()).toEqual([{ ...box, lot: "L1" }]);
+});
+
+test("a backup made as another tab deletes a treatment has it with its doses, or not at all", async () => {
+  const intake = {
+    id: "t:2026-01-02:08:00",
+    treatmentId: "t",
+    profileId: "p",
+    date: "2026-01-02",
+    time: "08:00",
+    status: "taken",
+    at: "2026-01-02T08:01:00Z",
+  } as const;
+  await wipeAll();
+  await putTreatment(treatment);
+  await putIntake(intake);
+  const { getAll } = IDBObjectStore.prototype;
+  let deleted: Promise<void> | undefined;
+  IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args) {
+    if (this.name === "treatments") deleted ??= deleteTreatment("t");
+    return getAll.apply(this, args);
+  };
+  try {
+    const { treatments, intakes } = await exportBackup();
+    expect(treatments).toEqual([treatment]);
+    expect(intakes).toEqual([intake]);
+  } finally {
+    IDBObjectStore.prototype.getAll = getAll;
+  }
+  await deleted;
+  expect(await allTreatments()).toEqual([]);
+});
+
+test("a box saved after its person was deleted elsewhere brings them back", async () => {
+  await wipeAll();
+  const [p] = backup([]).profiles as [Profile];
+  await putItem(item("a"), undefined, p);
+  expect(await allProfiles()).toEqual([p]);
+  // Someone who is there is not written over.
+  await putItem(item("b"), undefined, { ...p, name: "Before" });
+  expect(await allProfiles()).toEqual([p]);
 });
 
 describe("restoring a backup", () => {
@@ -167,7 +209,7 @@ describe("restoring a backup", () => {
     expect(await allProfiles()).toEqual([]);
     expect((await lastRestore())?.profiles).toHaveLength(2);
     // The app cannot run without a person: it makes one.
-    await putProfile({ ...person("made", "Me"), color: PROFILE_COLORS[0] as string });
+    await makeProfile({ ...person("made", "Me"), color: PROFILE_COLORS[0] as string });
     await undoRestore();
     expect((await allProfiles()).map((p) => p.name).sort()).toEqual(["Ana", "Ben"]);
   });

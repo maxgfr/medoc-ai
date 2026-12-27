@@ -17,7 +17,9 @@ import {
   deleteTreatment,
   exportBackup,
   getKv,
+  historyOf,
   importBackup,
+  lastRestore,
   putIntake,
   putItem,
   putProfile,
@@ -35,6 +37,7 @@ import {
   type Profile,
   type Treatment,
 } from "../db/model";
+import { dosesOn } from "../reminders/schedule";
 
 const files = new Map<string, { content: string; sha: string }>();
 let version = 0;
@@ -57,8 +60,6 @@ async function storage(url: string, { method = "GET", body }: RequestInit): Prom
   return Response.json({});
 }
 
-/** What a page of this device says it is writing in. */
-let writing: string[] = [];
 function locks() {
   const last = new Map<string, Promise<unknown>>();
   return {
@@ -68,11 +69,23 @@ function locks() {
       last.set(name, turn);
       return turn;
     },
-    query: async () => ({ held: writing.map((key) => ({ name: `medoc-ai:writing:${key}` })) }),
   } as unknown as LockManager;
 }
 Object.defineProperty(navigator, "locks", { value: locks(), configurable: true });
+Object.defineProperty(globalThis, "document", {
+  value: Object.assign(new EventTarget(), { documentElement: { lang: "en-GB" } }),
+  configurable: true,
+});
 Object.defineProperty(globalThis, "window", { value: new EventTarget(), configurable: true });
+const settings = new Map<string, string>();
+Object.defineProperty(globalThis, "localStorage", {
+  value: {
+    getItem: (key: string) => settings.get(key) ?? null,
+    setItem: (key: string, value: string) => void settings.set(key, value),
+    removeItem: (key: string) => void settings.delete(key),
+  },
+  configurable: true,
+});
 
 // As it is before the module is replaced below.
 const real = { ...localkeep };
@@ -118,7 +131,6 @@ beforeEach(async () => {
   await wipeAll();
   files.clear();
   phone.clear();
-  writing = [];
   phoneKeep = makeKeep(
     {
       app: "medoc-ai",
@@ -241,14 +253,14 @@ test("the default profile that nobody used is not sent, and gives way to the one
   expect([...phone.keys()]).toEqual(["profiles/lea"]);
 });
 
-test("the default profile stays while a form is being filled in for them", async () => {
+test("the default profile comes back with the box that was being filled in for them", async () => {
   await putProfile(me("empty"));
   phone.set("profiles/p", me("p"));
-  writing = ["profiles/empty"];
   await connect("phone");
-  expect(ids(await allProfiles())).toEqual(["empty", "p"]);
-  await putItem(box("typed", "empty"));
+  expect(ids(await allProfiles())).toEqual(["p"]);
+  await putItem(box("typed", "empty"), undefined, me("empty"));
   await sync();
+  expect(ids(await allProfiles())).toEqual(["empty", "p"]);
   expect(phone.has("profiles/empty")).toBe(true);
   expect(phone.has("items/typed")).toBe(true);
 });
@@ -341,13 +353,20 @@ test("both people of two devices that had data each are kept", async () => {
   expect(phone.size).toBe(6);
 });
 
-test("what is being written in stays, with what goes with it", async () => {
+test("a treatment deleted while it was being edited is deleted, and saving it brings all of it back", async () => {
   await fill();
   await connect();
+  const history = await historyOf("t");
   for (const key of [...phone.keys()]) phone.delete(key);
   phone.set("profiles/q", person("q"));
   expect(await phoneKeep.sync()).toMatchObject({ status: "done" });
-  writing = ["treatments/t"];
+  await sync();
+  expect(await allTreatments()).toEqual([]);
+  expect([...phone.keys()]).toEqual(["profiles/q"]);
+  await saveTreatment({ ...plan(), notes: "with water" }, "2026-01-05", plan(), {
+    person: person("p"),
+    doses: history ?? [],
+  });
   await sync();
   expect(ids(await allTreatments())).toEqual(["t"]);
   expect(ids((await stored()).intakes)).toEqual(["t:2026-01-01:08:00"]);
@@ -411,6 +430,92 @@ test("a treatment given to someone else goes there as the two it became", async 
   const plans = [...phone].filter(([key]) => key.startsWith("treatments/"));
   expect(plans.map(([, value]) => (value as Treatment).profileId).sort()).toEqual(["p", "q"]);
   expect(phone.get("intakes/t")).toEqual(doses(dose("2026-01-01")));
+});
+
+test("a treatment without history given to someone else mixes up nobody's doses", async () => {
+  await putProfile(person("p"));
+  await putProfile(person("q"));
+  await putTreatment(plan());
+  await connect();
+  await saveTreatment({ ...plan(), profileId: "q" }, "2026-01-05", plan());
+  const his = (await allTreatments()).find((t) => t.profileId === "q")?.id ?? "";
+  await putIntake({ ...dose("2026-01-05", "taken", his), profileId: "q" });
+  // Offline, the other device recorded hers just before.
+  phone.set("intakes/t", doses({ ...dose("2026-01-05"), at: "2026-01-05T08:00:00Z" }));
+  await sync();
+  const { treatments, intakes } = await stored();
+  for (const who of ["p", "q"]) {
+    const mine = treatments.filter((t) => t.profileId === who);
+    expect(dosesOn(mine, intakes, "2026-01-05").map((d) => d.intake?.profileId)).toEqual([who]);
+  }
+  // She has nothing more to take.
+  const hers = treatments.filter((t) => t.profileId === "p");
+  expect(dosesOn(hers, intakes, "2026-01-06")).toEqual([]);
+});
+
+test("a person deleted here with a treatment keeps their name when a dose was recorded there", async () => {
+  await fill();
+  await putProfile(person("q"));
+  await connect();
+  await deleteProfile("p");
+  phone.set("intakes/t", doses(dose("2026-01-01"), dose("2026-01-02")));
+  expect(await phoneKeep.sync()).toMatchObject({ status: "done" });
+  await sync();
+  expect((await allProfiles()).find((p) => p.id === "p")?.name).toBe("p");
+  expect(phone.get("profiles/p")).toEqual(person("p"));
+  expect((await stored()).intakes).toHaveLength(2);
+});
+
+test("a person deleted there after their last box was moved is deleted", async () => {
+  await putProfile(person("p"));
+  await putProfile(person("q"));
+  await putItem(box("a"));
+  await connect();
+  phone.set("items/a", box("a", "q"));
+  phone.delete("profiles/p");
+  await sync();
+  expect(ids(await allProfiles())).toEqual(["q"]);
+  expect((await allItems())[0]?.profileId).toBe("q");
+  expect(phone.has("profiles/p")).toBe(false);
+});
+
+test("a copy of a treatment without its doses does not bring it back as if none was taken", async () => {
+  await fill();
+  await connect();
+  phone.set("treatments/t", { ...plan(), notes: "with water" });
+  await sync();
+  await deleteTreatment("t");
+  await sync();
+  const copy = keep.state.copies.find((c) => c.labels.includes("Plan t"));
+  expect(copy).toBeDefined();
+  await expect(keep.restoreCopy(copy?.id ?? "")).rejects.toThrow("Plan t: the doses recorded");
+  expect(await allTreatments()).toEqual([]);
+});
+
+test("a backup restored on a new device that shares the storage can be undone", async () => {
+  await putProfile(me("empty"));
+  phone.set("profiles/p", person("p"));
+  phone.set("items/a", box("a"));
+  await connect("phone");
+  await deleteItem("a");
+  await deleteProfile("p");
+  await putProfile(me("alone"));
+  await importBackup({ ...(await exportBackup()), items: [box("old", "alone")] });
+  expect(await lastRestore()).not.toBeNull();
+  await undoRestore();
+  expect(await allItems()).toEqual([]);
+});
+
+test("undoing a restore leaves the person another device brought since", async () => {
+  await fill();
+  await connect();
+  await importBackup({ ...(await exportBackup()), items: [] });
+  phone.set("profiles/theirs", me("theirs"));
+  await sync();
+  await undoRestore();
+  await sync();
+  expect(ids(await allProfiles())).toEqual(["p", "theirs"]);
+  expect(phone.has("profiles/theirs")).toBe(true);
 });
 
 test("a restored backup replaces what the others have, and undoing it brings theirs back", async () => {

@@ -81,6 +81,29 @@ describe("one record changed on two devices", () => {
     );
   });
 
+  test("two people's doses at one hour are two doses", () => {
+    const hers = dose("08:00");
+    const his = dose("08:00", { profileId: "q", at: "2026-01-02T08:05:00Z" });
+    const both = doses(hers, { ...his, id: `${his.id}:q` });
+    expect(mergeRecord("intakes/t", doses(), doses(hers), doses(his))).toEqual(both);
+    expect(mergeRecord("intakes/t", doses(), doses(his), doses(hers))).toEqual(both);
+    // Undone by him, wherever the merge had put it.
+    expect(mergeRecord("intakes/t", both, doses(hers), both)).toEqual(doses(hers));
+  });
+
+  test("an undone dose stays undone when the other device only wrote down its amount", () => {
+    const { amount, unit, ...old } = dose("08:00");
+    const kept = dose("20:00");
+    expect(
+      mergeRecord(
+        "intakes/t",
+        doses(old, kept),
+        doses(kept),
+        doses({ ...old, amount, unit }, kept),
+      ),
+    ).toEqual(doses(kept));
+  });
+
   test("what cannot be read here never takes the place of what can", () => {
     const later = { ...box, country: "jp" };
     expect(isReadable("items/a", later)).toBe(false);
