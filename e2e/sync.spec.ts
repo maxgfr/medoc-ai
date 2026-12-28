@@ -496,9 +496,15 @@ test("in French, the panel speaks French too", async ({ page }) => {
   await expect(panel(page).getByLabel("Dépôt privé")).toBeVisible();
 });
 
-test("the encryption of the sync is not downloaded with the app, and is kept from its first use on", async ({
+test("one copy of the encryption serves the AI key and the sync, which opens offline too", async ({
   browser,
 }) => {
+  const assets = join(import.meta.dirname, "../dist/assets");
+  // How a WebAssembly module starts, in base64.
+  const holders = readdirSync(assets).filter(
+    (n) => n.endsWith(".js") && readFileSync(join(assets, n), "utf8").includes("AGFzbQ"),
+  );
+  expect(holders).toHaveLength(1);
   const { baseURL } = test.info().project.use;
   const context = await browser.newContext({
     serviceWorkers: "allow",
@@ -509,18 +515,13 @@ test("the encryption of the sync is not downloaded with the app, and is kept fro
   await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  const dist = join(import.meta.dirname, "../dist");
-  const [encryption] = readdirSync(join(dist, "assets")).filter((n) =>
-    n.startsWith("sync-crypto-"),
-  );
-  expect(readFileSync(join(dist, "sw.js"), "utf8")).not.toContain(`"assets/${encryption}"`);
-  const kept = () => page.evaluate(() => caches.has("medoc-sync-crypto"));
-  expect(await kept()).toBe(false);
-  const use = () => page.evaluate((url) => import(url).then(() => true), `/assets/${encryption}`);
-  expect(await use()).toBe(true);
-  await expect.poll(kept).toBe(true);
   await context.setOffline(true);
   await page.reload();
-  expect(await use()).toBe(true);
+  await go(page, "settings");
+  await page.getByRole("button", { name: "Set up your storage" }).click();
+  await expect(panel(page).getByLabel("Private repository")).toBeVisible();
+  expect(await page.evaluate((url) => import(url).then(() => true), `/assets/${holders[0]}`)).toBe(
+    true,
+  );
   await context.close();
 });

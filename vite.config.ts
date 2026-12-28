@@ -79,12 +79,6 @@ function head(): Plugin {
   };
 }
 
-/**
- * The encryption of the sync (350 KB compressed) is downloaded by whoever sets a storage up, not
- * with the app. The copy of pqbox that opens the AI key is another one, and stays with the app.
- */
-const isSyncCrypto = (id: string) => /[\\/]localkeep[\\/]node_modules[\\/]pqbox[\\/]/.test(id);
-
 export default defineConfig({
   base: "./",
   define: { __BUILD__: JSON.stringify(BUILD) },
@@ -120,14 +114,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,wasm,json}"],
         // move.html copies the data of the former address: it always comes from the network.
         // So do the pages made for search engines.
-        globIgnores: [
-          "data/**",
-          "models.json",
-          "version.json",
-          "move.html",
-          "about/**",
-          "assets/sync-crypto-*.js",
-        ],
+        globIgnores: ["data/**", "models.json", "version.json", "move.html", "about/**"],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: "index.html",
         navigateFallbackDenylist: [
@@ -166,11 +153,6 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/assets\/sync-crypto-[\w-]+\.js$/,
-            handler: "CacheFirst",
-            options: { cacheName: "medoc-sync-crypto" },
-          },
-          {
             urlPattern: /\/models\.json$/,
             handler: "StaleWhileRevalidate",
             options: { cacheName: "medoc-models" },
@@ -182,15 +164,6 @@ export default defineConfig({
   build: {
     target: "es2023",
     chunkSizeWarningLimit: 2000,
-    rolldownOptions: {
-      output: {
-        chunkFileNames: ({ moduleIds }) =>
-          moduleIds.some(isSyncCrypto) &&
-          moduleIds.every((id) => isSyncCrypto(id) || id.startsWith("\0"))
-            ? "assets/sync-crypto-[hash].js"
-            : "assets/[name]-[hash].js",
-      },
-    },
   },
   preview: { port: 4318, strictPort: true },
 });
